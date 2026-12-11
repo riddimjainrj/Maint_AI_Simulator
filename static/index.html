@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#11241d" />
+    <title>MaintAI Signal Studio</title>
+    <link rel="stylesheet" href="/static/app.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="/" aria-label="MaintAI Signal Studio home">
+          <span class="brand-icon"><i></i><i></i><i></i></span>
+          <span><b>Maint<span>AI</span></b><small>SIGNAL STUDIO</small></span>
+        </a>
+        <div class="workspace-chip"><span class="workspace-dot"></span><span><small>SIMULATION SPACE</small><b>COREX · VJNR</b></span><span class="caret">⌄</span></div>
+        <p class="nav-label">DATA GENERATOR</p>
+        <div class="nav-current"><span class="nav-symbol">◌</span><span><b>Live equipment</b><small>2 configured assets</small></span><span class="nav-pin"></span></div>
+        <div class="sidebar-note"><span class="note-mark">i</span><p><b>Prototype stream</b><br />Synthetic sensor values for integration development.</p></div>
+        <div class="sidebar-foot"><span class="avatar">S</span><span><b>Signal source</b><small>Local simulation API</small></span><span class="foot-pulse"></span></div>
+      </aside>
+
+      <main class="main-area">
+        <header class="topbar">
+          <div class="crumb"><span>Workspace</span><b>›</b><strong>Live equipment simulator</strong></div>
+          <div class="top-status"><span class="prototype-tag"><i></i> PROTOTYPE</span><span id="connection-state" class="connection-state"><i></i> Connecting</span></div>
+        </header>
+
+        <div class="page-wrap">
+          <section class="intro-row">
+            <div><p class="eyebrow">SIGNAL GENERATOR <span>·</span> BUILD 01</p><h1>Shape your stream.</h1><p class="intro-copy">Simulate two independent machines and publish live sensor data through a clean REST + SSE interface.</p></div>
+            <div class="interval-card"><span class="interval-icon">⌁</span><span><b>2 sec</b><small>sample interval</small></span></div>
+          </section>
+
+          <section class="overview-strip" aria-label="Simulator status">
+            <div><span class="metric-icon mint">◉</span><span><small>CONFIGURED ASSETS</small><b id="asset-count">02</b></span></div>
+            <div><span class="metric-icon lavender">↗</span><span><small>READINGS THIS SESSION</small><b id="total-readings">0</b></span></div>
+            <div><span class="metric-icon amber">!</span><span><small>ACTIVE STREAMS</small><b id="active-streams">0 / 2</b></span></div>
+          </section>
+
+          <section class="section-heading"><div><p class="eyebrow">EQUIPMENT CONFIGURATION</p><h2>Independent machine controls</h2></div><span class="section-aside">Change one asset without affecting the other</span></section>
+          <section id="machine-grid" class="machine-grid" aria-live="polite"><div class="loading-card">Loading simulator equipment…</div></section>
+
+          <section class="chart-card">
+            <div class="chart-header"><div><p class="eyebrow">SERVER-SENT EVENTS <span>·</span> LIVE VALUES</p><h2>Signal timeline</h2></div><div class="chart-live"><i></i> LIVE FEED</div></div>
+            <div class="chart-controls"><label>Equipment<select id="chart-asset"></select></label><label>Sensor<select id="chart-parameter"></select></label><div class="chart-current"><small>CURRENT VALUE</small><b id="chart-current">—</b></div></div>
+            <div class="chart-canvas-wrap"><canvas id="trend-chart" aria-label="Live telemetry signal chart"></canvas></div>
+            <p id="chart-count" class="chart-count">Waiting for first sample</p>
+          </section>
+
+          <section class="integration-card">
+            <div class="integration-heading"><span class="integration-icon">⇄</span><div><p class="eyebrow">INTEGRATION CONTRACT</p><h2>Connect another application</h2><p>Subscribe to real-time events or query the recent reading buffer.</p></div></div>
+            <div class="endpoint-grid">
+              <div class="endpoint"><span class="method sse">SSE</span><span><b>Live event stream</b><code id="stream-url"></code></span><button type="button" id="copy-stream">Copy</button></div>
+              <div class="endpoint"><span class="method get">GET</span><span><b>Recent readings</b><code id="readings-url"></code></span><button type="button" id="copy-readings">Copy</button></div>
+            </div>
+            <pre class="consumer-example"><code id="consumer-code"></code></pre>
+            <p class="integration-footnote"><span>i</span><span>Use <code>?asset_id=...</code> to filter by machine. Event payloads include the timestamp, location, parameters, units, and threshold flags.</span></p>
+          </section>
+          <footer class="footer"><span>MaintAI Signal Studio</span><span>In-memory prototype feed <i></i></span></footer>
+        </div>
+      </main>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

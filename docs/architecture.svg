@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="850" viewBox="0 0 1440 850" role="img" aria-labelledby="title desc">
+  <title id="title">MaintAI Simulator system architecture</title>
+  <desc id="desc">Operator controls two independent simulated assets in a browser. A FastAPI service samples sensor values every two seconds, stores a bounded in-memory history, and publishes readings by REST and Server-Sent Events to downstream applications.</desc>
+  <defs>
+    <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#f8faf7"/><stop offset="1" stop-color="#eef4ef"/></linearGradient>
+    <linearGradient id="green" x2="1" y2="1"><stop stop-color="#228560"/><stop offset="1" stop-color="#15533f"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="7" stdDeviation="11" flood-color="#1d4331" flood-opacity=".1"/></filter>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#628574"/></marker>
+    <style>
+      .title{font:700 30px 'Segoe UI',Arial,sans-serif;fill:#20382c}.sub{font:15px 'Segoe UI',Arial,sans-serif;fill:#788b7e}.head{font:700 18px 'Segoe UI',Arial,sans-serif;fill:#233c2e}.body{font:14px 'Segoe UI',Arial,sans-serif;fill:#63766a}.small{font:12px 'Segoe UI',Arial,sans-serif;fill:#87968c}.white{fill:white}.line{stroke:#668877;stroke-width:2.2;fill:none;marker-end:url(#arrow)}.dash{stroke-dasharray:6 6}
+    </style>
+  </defs>
+  <rect width="1440" height="850" rx="24" fill="url(#bg)"/>
+  <text x="64" y="70" class="title">MaintAI Signal Studio · System architecture</text>
+  <text x="64" y="100" class="sub">Standalone prototype data source · two assets · 2 second sampling · REST + SSE delivery</text>
+  <g filter="url(#shadow)">
+    <rect x="65" y="180" width="285" height="185" rx="18" fill="#fff" stroke="#dce8de"/>
+    <rect x="65" y="180" width="285" height="9" rx="5" fill="#d4a45c"/>
+    <text x="92" y="228" class="head">Operator</text><text x="92" y="259" class="body">Select asset and measurement point</text><text x="92" y="284" class="body">Start / stop the independent stream</text><text x="92" y="309" class="body">Set values or ramp one sensor</text><text x="92" y="340" class="small">Manual snapshot · live trend chart</text>
+    <rect x="435" y="155" width="350" height="235" rx="18" fill="#fff" stroke="#dce8de"/>
+    <rect x="435" y="155" width="350" height="9" rx="5" fill="#4d9a75"/>
+    <text x="465" y="205" class="head">Simulator UI · Browser</text><text x="465" y="239" class="body">HTML · CSS · JavaScript</text><text x="465" y="267" class="body">Equipment controls and trend visualization</text><text x="465" y="295" class="body">SSE client with automatic reconnect</text><text x="465" y="338" class="small">Served by FastAPI at http://localhost:8090</text>
+    <rect x="860" y="140" width="505" height="455" rx="20" fill="#fff" stroke="#d5e4d9"/>
+    <rect x="860" y="140" width="505" height="10" rx="5" fill="url(#green)"/>
+    <text x="895" y="193" class="head">FastAPI simulator service</text><text x="895" y="221" class="small">One process · independent state per asset</text>
+    <rect x="895" y="247" width="205" height="105" rx="13" fill="#f0f7f1" stroke="#d9e9dc"/><text x="916" y="278" class="head" style="font-size:15px">Asset A · Fan gearbox</text><text x="916" y="307" class="body">4 sensor parameters</text><text x="916" y="331" class="small">Value · ramp · run state · point</text>
+    <rect x="1120" y="247" width="210" height="105" rx="13" fill="#f4f1fa" stroke="#e2dcef"/><text x="1141" y="278" class="head" style="font-size:15px">Asset B · Pump</text><text x="1141" y="307" class="body">4 sensor parameters</text><text x="1141" y="331" class="small">Value · ramp · run state · point</text>
+    <rect x="895" y="385" width="435" height="80" rx="13" fill="#f8faf8" stroke="#e4ebe5"/><text x="916" y="417" class="head" style="font-size:15px">Background sampling loop</text><text x="916" y="444" class="body">Every 2 seconds · drift + noise · per-sensor threshold flags</text>
+    <rect x="895" y="490" width="205" height="75" rx="13" fill="#f8faf8" stroke="#e4ebe5"/><text x="916" y="520" class="head" style="font-size:14px">Recent history</text><text x="916" y="543" class="small">In-memory · max 10,000</text>
+    <rect x="1120" y="490" width="210" height="75" rx="13" fill="#f8faf8" stroke="#e4ebe5"/><text x="1141" y="520" class="head" style="font-size:14px">SSE subscriber queues</text><text x="1141" y="543" class="small">Event ID supports reconnect</text>
+    <rect x="435" y="525" width="350" height="160" rx="18" fill="#fff" stroke="#dce8de"/>
+    <rect x="435" y="525" width="350" height="9" rx="5" fill="#7d70aa"/>
+    <text x="465" y="578" class="head">Downstream application</text><text x="465" y="612" class="body">Maintenance analytics / ML / RAG</text><text x="465" y="640" class="body">Consumes JSON readings from this API</text><text x="465" y="666" class="small">Separate project; not bundled in simulator</text>
+  </g>
+  <path d="M350 270H430" class="line"/><text x="362" y="254" class="small">controls</text>
+  <path d="M785 265H855" class="line"/><text x="790" y="248" class="small">REST config</text>
+  <path d="M860 322H790" class="line"/><text x="795" y="343" class="small">live telemetry · SSE</text>
+  <path d="M1100 353V380" class="line"/><path d="M1225 353V380" class="line"/>
+  <path d="M1010 466V485" class="line"/><path d="M1225 466V485" class="line"/>
+  <path d="M860 530H790" class="line"/><text x="796" y="513" class="small">GET history / SSE</text>
+  <rect x="65" y="745" width="1300" height="60" rx="14" fill="#e6efe7"/><text x="92" y="781" class="body">API: GET /machines · PATCH /machines/{id} · POST /snapshot · GET /readings · GET /stream</text><text x="1335" y="781" text-anchor="end" class="small">Docker Compose · host port 8090</text>
+</svg>
