@@ -245,8 +245,9 @@ async def get_readings(
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
 ) -> dict[str, object]:
     async with state_lock:
-    rows = [item for item in history if asset_id is None or item["asset_id"] == asset_id]
-    total_count = len(rows)
+        rows = [item for item in history if asset_id is None or item["asset_id"] == asset_id]
+        total_count = len(rows)
+
     rows = rows[-limit:]
     return {"readings": rows, "count": len(rows), "total_count": total_count, "buffer_capacity": HISTORY_SIZE}
 
