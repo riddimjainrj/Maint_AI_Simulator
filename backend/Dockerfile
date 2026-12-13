@@ -15,7 +15,7 @@ RUN pip install . \
     && useradd --create-home --uid 1000 maintai
 USER maintai
 
-EXPOSE 8000
+EXPOSE 10000
 
 # Apply migrations, then serve.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

@@ -50,7 +50,9 @@ export default function App() {
   const [mobileMenu, setMobileMenu] = useState(false)
   const go = (id: PageId) => { window.location.hash = id; setPage(id); setMobileMenu(false) }
   const copy = PAGE_COPY[page]
-  const simulatorUrl = window.location.protocol + '//' + window.location.hostname + ':' + (import.meta.env.VITE_SIMULATOR_PORT || '8091')
+  const simulatorUrl = import.meta.env.VITE_SIMULATOR_HOST
+    ? `https://${import.meta.env.VITE_SIMULATOR_HOST}`
+    : window.location.protocol + '//' + window.location.hostname + ':' + (import.meta.env.VITE_SIMULATOR_PORT || '8091')
 
   return <div className="app-shell">
     <aside className={`app-sidebar ${mobileMenu ? 'sidebar-open' : ''}`}>

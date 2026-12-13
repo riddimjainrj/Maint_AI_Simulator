@@ -3,6 +3,10 @@ import { fetchMaintenanceReports, fetchTelemetryReadings, subscribeTelemetryRead
 import HealthStatus from '../components/HealthStatus'
 import './DashboardPage.css'
 
+const SIMULATOR_URL = import.meta.env.VITE_SIMULATOR_HOST
+  ? `https://${import.meta.env.VITE_SIMULATOR_HOST}`
+  : `${window.location.protocol}//${window.location.hostname}:${import.meta.env.VITE_SIMULATOR_PORT || '8091'}`
+
 type PageRoute = 'overview' | 'telemetry' | 'eda' | 'assistant'
 type SensorKey = 'axial' | 'vertical' | 'horizontal' | 'temperature'
 const ASSETS = [
@@ -128,7 +132,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageR
         <button type="button" className="rail-button" onClick={() => onNavigate('telemetry')}>Open live readings <span>→</span></button>
       </div>
 
-      <div className="overview-card quick-card"><p className="section-overline">QUICK ACCESS</p><h3>Ready when you are</h3><button type="button" onClick={() => window.open(window.location.protocol + '//' + window.location.hostname + ':' + (import.meta.env.VITE_SIMULATOR_PORT || '8091'), '_blank', 'noopener,noreferrer')}><span className="quick-icon mint">⌁</span><span><strong>Run a simulation</strong><small>Stream synthetic sensor values</small></span><b>→</b></button><button type="button" onClick={() => onNavigate('assistant')}><span className="quick-icon violet">✳</span><span><strong>Ask the RAG assistant</strong><small>Use readings + gearbox guidance</small></span><b>→</b></button><button type="button" onClick={() => onNavigate('eda')}><span className="quick-icon sand">▤</span><span><strong>Explore failure data</strong><small>Review dataset and patterns</small></span><b>→</b></button></div>
+      <div className="overview-card quick-card"><p className="section-overline">QUICK ACCESS</p><h3>Ready when you are</h3><button type="button" onClick={() => window.open(SIMULATOR_URL, '_blank', 'noopener,noreferrer')}><span className="quick-icon mint">⌁</span><span><strong>Run a simulation</strong><small>Stream synthetic sensor values</small></span><b>→</b></button><button type="button" onClick={() => onNavigate('assistant')}><span className="quick-icon violet">✳</span><span><strong>Ask the RAG assistant</strong><small>Use readings + gearbox guidance</small></span><b>→</b></button><button type="button" onClick={() => onNavigate('eda')}><span className="quick-icon sand">▤</span><span><strong>Explore failure data</strong><small>Review dataset and patterns</small></span><b>→</b></button></div>
 
       <div className="system-card"><div className="system-card-head"><span className="system-orb">◈</span><span><strong>Platform status</strong><small>API connection</small></span></div><HealthStatus /></div>
       <p className="data-note">Signals are simulated for this prototype. Thresholds are configurable markers, not certified OEM limits.</p>

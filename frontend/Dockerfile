@@ -6,10 +6,15 @@ RUN npm ci
 COPY . ./
 ARG VITE_SIMULATOR_PORT=8091
 ENV VITE_SIMULATOR_PORT=${VITE_SIMULATOR_PORT}
+ARG VITE_SIMULATOR_HOST=
+ENV VITE_SIMULATOR_HOST=${VITE_SIMULATOR_HOST}
 RUN npm run build
 
 FROM nginx:alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+ENV PORT=80 \
+    BACKEND_HOSTPORT=backend:8000 \
+    NGINX_ENVSUBST_FILTER=^(BACKEND_HOSTPORT|PORT)$
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD wget -q -O /dev/null http://localhost/ || exit 1

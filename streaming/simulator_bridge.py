@@ -16,8 +16,24 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-SIMULATOR_STREAM_URL = os.getenv("SIMULATOR_STREAM_URL", "http://simulator:8000/api/v1/stream")
-MAINTAI_API_URL = os.getenv("MAINTAI_API_URL", "http://backend:8000/api/v1/telemetry/readings")
+SIMULATOR_HOSTPORT = os.getenv("SIMULATOR_HOSTPORT", "")
+MAINTAI_API_HOSTPORT = os.getenv("MAINTAI_API_HOSTPORT", "")
+SIMULATOR_STREAM_URL = os.getenv(
+    "SIMULATOR_STREAM_URL",
+    (
+        f"http://{SIMULATOR_HOSTPORT}/api/v1/stream"
+        if SIMULATOR_HOSTPORT
+        else "http://simulator:8000/api/v1/stream"
+    ),
+)
+MAINTAI_API_URL = os.getenv(
+    "MAINTAI_API_URL",
+    (
+        f"http://{MAINTAI_API_HOSTPORT}/api/v1/telemetry/readings"
+        if MAINTAI_API_HOSTPORT
+        else "http://backend:8000/api/v1/telemetry/readings"
+    ),
+)
 SPOOL_PATH = Path(os.getenv("SIMULATOR_BRIDGE_SPOOL", "/var/lib/maintai/simulator-pending.jsonl"))
 
 

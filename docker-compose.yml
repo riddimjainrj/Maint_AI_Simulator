@@ -27,6 +27,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      PORT: 8000
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_JSON: ${LOG_JSON:-true}
@@ -57,6 +58,8 @@ services:
   simulator:
     build: ./simulator
     restart: unless-stopped
+    environment:
+      PORT: 8000
     ports:
       - "${SIMULATOR_PORT:-8091}:8000"
     healthcheck:
@@ -84,7 +87,12 @@ services:
       context: ./frontend
       args:
         VITE_SIMULATOR_PORT: ${SIMULATOR_PORT:-8091}
+        VITE_SIMULATOR_HOST: ${VITE_SIMULATOR_HOST:-}
     restart: unless-stopped
+    environment:
+      PORT: 80
+      BACKEND_HOSTPORT: backend:8000
+      NGINX_ENVSUBST_FILTER: ^(BACKEND_HOSTPORT|PORT)$
     depends_on:
       backend:
         condition: service_healthy
