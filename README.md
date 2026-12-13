@@ -1,79 +1,119 @@
-# MaintAI Signal Studio
+# MaintAI
 
-A standalone live data simulator for two industrial assets. It continuously generates independent vibration and temperature readings, lets you raise one sensor at a time, and publishes telemetry through a REST API and Server-Sent Events (SSE). The simulator is a data source prototype; connect your own downstream ML, maintenance, or RAG application to its API.
+**Industrial predictive maintenance and decision-intelligence prototype.**
 
-## Run with Docker Compose
+This repository runs the main MaintAI application and a separate equipment simulator website from one Docker Compose stack. The simulator streams synthetic readings to the MaintAI backend; the main application validates and stores those readings, checks configured thresholds, displays history and review reports, and provides a retrieval-grounded equipment assistant.
 
-In PowerShell or Git Bash, go to the cloned repository folder first:
+The application is a decision-support prototype. It does not control machinery or replace qualified maintenance review.
 
-```sh
+## Main application and simulator
+
+The main MaintAI website has four work areas:
+
+- **Overview**: plant and equipment snapshot.
+- **Readings & reports**: persisted telemetry, threshold markers, and review episodes.
+- **Data & EDA**: dataset inspection and exploratory analysis.
+- **RAG assistant**: questions grounded in available maintenance guidance and current stored readings.
+
+The simulator is a separate website with controls for two assets: a process fan gearbox and a centrifugal cooling-water pump. Each can stream axial, vertical, horizontal vibration and bearing temperature independently. The simulator publishes telemetry over REST and Server-Sent Events (SSE).
+
+## Data flow
+
+```text
+Simulator website (:8091)
+        | REST controls and live SSE telemetry
+        v
+Simulator bridge (internal Compose service, durable retry queue)
+        | POST /api/v1/telemetry/readings
+        v
+MaintAI FastAPI (:8000) -> PostgreSQL
+        | readings, threshold hits, reports and assistant context
+        v
+Main MaintAI website (:5173)
+```
+
+The bridge normalizes simulator events to the backend schema. If the backend is temporarily unavailable, it queues received readings on a Docker volume and retries delivery.
+
+## Technology stack
+
+| Component | Technology |
+| --- | --- |
+| Main frontend | React, TypeScript, Vite, Tailwind CSS |
+| Main API | Python, FastAPI, Pydantic, SQLAlchemy, Alembic |
+| Persistence | PostgreSQL 16 with pgvector |
+| Simulator | Python, FastAPI, HTML, CSS, JavaScript |
+| Streaming | Server-Sent Events (SSE), REST |
+| ML | pandas, scikit-learn, XGBoost, MLflow |
+| Packaging and CI | Docker Compose, GitHub Actions |
+
+## Run the complete stack
+
+Requirements: Git and Docker Desktop with Docker Compose v2.
+
+In Git Bash:
+
+```bash
+git clone https://github.com/riddimjainrj/Maint_AI_Simulator.git
 cd Maint_AI_Simulator
 docker compose up -d --build
 ```
 
-Open **http://localhost:8091**. To stop it, run `docker compose down` from that same folder. If port 8091 is occupied, copy `.env.example` to `.env` and change `SIMULATOR_PORT`.
+Wait for the containers to become healthy, then open:
 
-## Run with Python
+| Site | Address |
+| --- | --- |
+| Main MaintAI application | http://localhost:5173 |
+| Separate simulator website | http://localhost:8091 |
+| Backend API documentation | http://localhost:8000/docs |
 
-Requires Python 3.11 or newer.
+In the main app, use the **Open simulator** link to launch the simulator in a separate browser tab. Start either simulator asset to send live readings into the main app. Review them under **Readings & reports** or ask the **RAG assistant** about the stored condition.
 
-```sh
-python -m venv .venv
-# Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
-# Git Bash:
-# source .venv/Scripts/activate
-python -m pip install -r requirements.txt
-uvicorn app:app --reload --host 0.0.0.0 --port 8091
+Useful commands:
+
+```bash
+docker compose ps
+docker compose logs -f simulator-bridge
+docker compose down
 ```
 
-Open **http://localhost:8091**. The UI runs in the same service as the API.
+The database and bridge retry queue persist in Docker volumes when you run `docker compose down`. `docker compose down -v` also removes those volumes and deletes stored telemetry and queued readings.
 
-## Included equipment
+To change host ports, copy `.env.example` to `.env` and edit `FRONTEND_PORT`, `BACKEND_PORT`, or `SIMULATOR_PORT`. The default simulator host port is 8091.
 
-- C1 Process CT Fan-3 gearbox
-- Cooling Water Pump P-201
+## Python development
 
-Each machine has axial, vertical, and horizontal vibration plus bearing temperature. It runs independently, samples every two seconds, and has its own controls for starting/stopping, setting values, selecting a measurement point, and ramping a selected sensor. Use **Send snapshot** for one immediate reading without starting its continuous stream.
+The main API and frontend can also run locally; see [docs/local-development.md](docs/local-development.md). The standalone simulator service source is in `simulator/`. For one-command local use with all services connected, use Docker Compose from the repository root.
 
 ## API
 
-Interactive API documentation is at **http://localhost:8091/docs**.
+Interactive API documentation: http://localhost:8000/docs.
 
-| Method | Route | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/v1/health` | Health check |
-| `GET` | `/api/v1/sensors` | Sensor labels, units, limits, and thresholds |
-| `GET` | `/api/v1/machines` | Assets and current simulator state |
-| `PATCH` | `/api/v1/machines/{asset_id}` | Change values, ramp, location, or run state |
-| `POST` | `/api/v1/machines/{asset_id}/snapshot` | Publish one reading immediately |
-| `GET` | `/api/v1/readings?limit=100` | Query recent readings; optionally filter by `asset_id` |
-| `GET` | `/api/v1/stream` | Subscribe to live telemetry using SSE |
+| Method and route | Purpose |
+| --- | --- |
+| `GET /api/v1/health` | Health check |
+| `GET /api/v1/telemetry/readings` | Query recent readings |
+| `POST /api/v1/telemetry/readings` | Validate and store a reading; evaluate thresholds and update its review report |
+| `GET /api/v1/telemetry/stream` | Subscribe to committed MaintAI readings using SSE |
+| `GET /api/v1/telemetry/reports` | List active and cleared threshold reports |
+| `GET /api/v1/telemetry/thresholds` | Read the configured prototype threshold markers |
+| `POST /api/v1/assistant/chat` | Retrieve maintenance guidance and answer with current telemetry context |
 
-Read the stream from a terminal with:
+The simulator's API documentation is at http://localhost:8091/docs. Its event stream is at `GET /api/v1/stream`; the internal bridge subscribes to it and forwards events to MaintAI.
 
-```sh
-curl -N "http://localhost:8091/api/v1/stream?asset_id=P201-COOLING-WATER-PUMP"
+## Current prototype boundaries
+
+The incoming gearbox and pump readings are checked against configured threshold markers. They are not scored by the existing AI4I milling-machine model, whose input features describe a different equipment and dataset. The current telemetry report is a rule-based review draft; it does not automatically generate an LLM prescription or send email. The RAG assistant uses the guidance available under `backend/app/rag/knowledge/`; configure `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` in `.env` to enable an OpenAI-compatible chat endpoint. Recommendations remain decision support and require qualified human review.
+
+The simulator holds its current values and recent events in memory, so those reset when its container restarts. MaintAI telemetry is persisted in PostgreSQL. The simulator bridge has its own durable queue for readings waiting to be delivered.
+
+## Repository layout
+
+```text
+backend/       MaintAI API, database models, telemetry, ML, and RAG
+frontend/      Main MaintAI four-page website
+simulator/     Separate two-asset simulator website and API
+streaming/     Simulator-to-MaintAI durable bridge
+docs/          Architecture, development, and project documentation
+data/          Local datasets (not committed)
+models/        Locally trained model bundles (not committed)
 ```
-
-Or from another browser application:
-
-```js
-const source = new EventSource('http://localhost:8091/api/v1/stream?asset_id=P201-COOLING-WATER-PUMP')
-source.addEventListener('telemetry', (event) => {
-  const reading = JSON.parse(event.data)
-  console.log(reading.timestamp, reading.parameters, reading.abnormal)
-})
-```
-
-The event payload includes a sequence, asset ID, measurement point, timestamp, parameter values and units, and threshold flags. SSE reconnects use event IDs. Set `CORS_ORIGINS` for the origin of your downstream browser application; the prototype defaults to `*` for local integration.
-
-## Architecture
-
-![MaintAI Signal Studio system architecture](docs/architecture.svg)
-
-The editable Mermaid architecture, API details, and data flow are in [`docs/architecture.md`](docs/architecture.md).
-
-## Prototype boundaries
-
-Readings and simulator state are held in memory. The latest 10,000 readings are retained, and all history resets when the process restarts. This prototype does not persist data, run an ML model, create prescriptions, or send emails; it provides the live telemetry feed for those separate application components.

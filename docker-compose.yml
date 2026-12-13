@@ -1,0 +1,101 @@
+# Full local prototype stack: PostgreSQL, API, and production-built web frontend.
+name: maintai
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-maintai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-maintai}
+      POSTGRES_DB: ${POSTGRES_DB:-maintai}
+    # Keep PostgreSQL private to the Compose network by default. The backend
+    # container connects to db:5432; use docker-compose.host-db.yml only when
+    # a backend running on the host needs a published database port.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_JSON: ${LOG_JSON:-true}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      TELEMETRY_AXIAL_THRESHOLD: ${TELEMETRY_AXIAL_THRESHOLD:-7}
+      TELEMETRY_VERTICAL_THRESHOLD: ${TELEMETRY_VERTICAL_THRESHOLD:-7}
+      TELEMETRY_HORIZONTAL_THRESHOLD: ${TELEMETRY_HORIZONTAL_THRESHOLD:-7}
+      TELEMETRY_TEMPERATURE_THRESHOLD: ${TELEMETRY_TEMPERATURE_THRESHOLD:-80}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-maintai}:${POSTGRES_PASSWORD:-maintai}@db:5432/${POSTGRES_DB:-maintai}
+      DATA_DIR: /data
+      MODELS_DIR: /models
+    volumes:
+      # Datasets and trained models live on the host (git-ignored) and are shared
+      # with the container. Train on the host, then the API serves the exported bundles.
+      - ./data:/data
+      - ./models:/models:ro
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  simulator:
+    build: ./simulator
+    restart: unless-stopped
+    ports:
+      - "${SIMULATOR_PORT:-8091}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  simulator-bridge:
+    build: ./streaming
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      simulator:
+        condition: service_healthy
+    environment:
+      SIMULATOR_STREAM_URL: http://simulator:8000/api/v1/stream
+      MAINTAI_API_URL: http://backend:8000/api/v1/telemetry/readings
+      SIMULATOR_BRIDGE_SPOOL: /var/lib/maintai/simulator-pending.jsonl
+    volumes:
+      - simulator_bridge_data:/var/lib/maintai
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_SIMULATOR_PORT: ${SIMULATOR_PORT:-8091}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
+  simulator_bridge_data:

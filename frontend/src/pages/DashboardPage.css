@@ -1,0 +1,12 @@
+.chart-connection{display:flex;align-items:center;gap:6px;border:1px solid #e4eae4;border-radius:99px;padding:6px 8px;color:#89968e;font-size:7px;font-weight:800;letter-spacing:.09em}
+.chart-connection i{width:6px;height:6px;border-radius:50%;background:#a9b4ac}
+.connection-connected{border-color:#d4eadb;background:#f1faf4;color:#2e8059}
+.connection-connected i{background:#3bb67b;box-shadow:0 0 0 3px #ddf4e5}
+.connection-reconnecting{border-color:#f0e1c8;background:#fffaf1;color:#a8742e}
+.connection-reconnecting i{background:#d29443}
+.chart-controls{display:grid;grid-template-columns:1fr 1fr .8fr;gap:8px;margin-top:13px}
+.chart-controls label{display:grid;min-width:0;gap:4px;color:#87958b;font-size:8px;font-weight:650}
+.chart-controls select{width:100%;min-width:0;overflow:hidden;border:1px solid #e2e9e3;border-radius:7px;background:#fbfcfb;padding:7px;color:#53665a;font-size:8px;text-overflow:ellipsis}
+.chart-stamp{margin:-1px 0 0;color:#98a49c;font-size:8px}
+.chart-view-link{margin-top:9px;padding:0}
+@media(max-width:580px){.chart-controls{grid-template-columns:1fr 1fr}.chart-controls label:last-child{grid-column:1/-1}.chart-connection{font-size:6px}}

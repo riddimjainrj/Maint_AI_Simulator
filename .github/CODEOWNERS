@@ -1,0 +1,19 @@
+# Code owners for MaintAI. Later rules override earlier ones for matching paths.
+# Docs: https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+#
+# Team mapping:
+#   Member 1  @riddimjainrj  ML and explainability                 -> backend/app/ml/
+#   Member 2  @Ritwakar      GenAI: RAG and the maintenance agent   -> backend/app/rag/, backend/app/agents/
+#   Member 3  @Anurag058-jp  Platform: API, database, frontend, infra, docs, CI -> everything else
+#
+# Note: a handle only takes effect if that user has write access to the repository.
+
+# Member 3: default owner of everything not matched below
+*                       @Anurag058-jp
+
+# Member 1: machine learning and explainability
+/backend/app/ml/        @riddimjainrj
+
+# Member 2: RAG and agents
+/backend/app/rag/       @Ritwakar
+/backend/app/agents/    @Ritwakar

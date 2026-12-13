@@ -1,100 +1,72 @@
-# MaintAI Simulator — System Architecture
+# MaintAI architecture
 
-## Scope
+MaintAI is an industrial maintenance decision-support prototype. It receives simulated or field telemetry, stores readings, evaluates configured threshold markers, and presents equipment context in a main operations website. Recommendations are for qualified human review; the application does not control machinery or provide certified safety limits.
 
-This is a standalone prototype data source. It simulates two industrial assets, keeps a
-bounded in-memory history, and exposes REST and Server-Sent Events (SSE) APIs for other
-applications. It does not depend on the MaintAI maintenance-analysis application or its
-database.
+## One Compose stack, two websites
 
-## Runtime components
-
-```mermaid
-flowchart LR
-    OP["Operator"] --> UI["Simulator UI<br/>HTML, CSS, JavaScript"]
-    UI -->|"GET machine config and history"| API["FastAPI simulator API"]
-    UI -->|"PATCH run state, ramp, location, values"| API
-    UI -->|"POST one snapshot"| API
-    API --> STATE["Per-machine runtime state<br/>values · ramp · run state · point"]
-    WORKER["Background sampling loop<br/>every 2 seconds"] --> STATE
-    WORKER -->|"one reading per running asset"| BUFFER["In-memory history<br/>10,000 reading capacity"]
-    BUFFER --> API
-    API -->|"SSE event queues"| SUB["External application(s)"]
-    API -->|"GET recent readings"| SUB
-    UI -. "SSE telemetry events" .-> API
+```text
+Operator browser
+  |-- http://localhost:5173 --> Main MaintAI website
+  |                              Overview
+  |                              Readings & reports
+  |                              Data & EDA
+  |                              RAG assistant
+  |
+  |-- http://localhost:8091 --> Separate simulator website
+                                  | REST controls
+                                  | SSE /api/v1/stream
+                                  v
+                            simulator-bridge
+                            durable local retry queue
+                                  | POST normalized readings
+                                  v
+                            MaintAI FastAPI :8000
+                                  |-- threshold evaluation and report episode
+                                  |-- PostgreSQL telemetry and report storage
+                                  |-- SSE for other telemetry consumers
+                                  |-- assistant retrieval and current-reading context
 ```
 
-## Reading lifecycle
+Docker Compose starts PostgreSQL, the backend, the main frontend, the separate simulator, and the simulator bridge. The browser link in the main app opens the simulator website in a new tab.
 
-```mermaid
-sequenceDiagram
-    actor Operator
-    participant UI as Simulator UI
-    participant API as FastAPI
-    participant Runtime as Machine runtime state
-    participant Worker as Sampling loop
-    participant Buffer as History buffer
-    participant Consumer as Downstream app
+## Current behavior and boundaries
 
-    Operator->>UI: Set values, choose one ramp parameter, start asset
-    UI->>API: PATCH /api/v1/machines/{asset_id}
-    API->>Runtime: Update only that asset's controls
-    loop Every 2 seconds
-        Worker->>Runtime: Advance running asset values with independent noise/ramp
-        Worker->>Buffer: Store timestamped reading and threshold markers
-        Buffer-->>UI: Publish telemetry event through SSE
-        Buffer-->>Consumer: Publish telemetry event through SSE
-    end
-    Consumer->>API: GET /api/v1/readings?asset_id=...
-    API-->>Consumer: Recent JSON readings
-```
+The simulator generates two assets with independent sensor values: a process fan gearbox and a centrifugal pump. Each asset can run or stop independently, change measurement point, adjust values, and ramp one parameter. It emits REST-readable snapshots and SSE events.
 
-## API surface
+The bridge consumes simulator SSE events, removes simulator-only fields, and posts readings to `POST /api/v1/telemetry/readings`. It retries after connection failures and stores readings in a Docker volume while the MaintAI API is unavailable. The backend validates the request, stores it in PostgreSQL, evaluates configured threshold markers, and creates or updates one report for an active abnormal episode. The main website reads telemetry and reports from the backend. The RAG assistant combines current stored telemetry with the local maintenance guidance available in the repository.
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/v1/health` | Liveness check |
-| `GET` | `/api/v1/sensors` | Sensor definitions, markers, and sample interval |
-| `GET` | `/api/v1/machines` | Machine configuration and current simulator state |
-| `PATCH` | `/api/v1/machines/{asset_id}` | Start/stop, choose one ramp, change measurement point or set values |
-| `POST` | `/api/v1/machines/{asset_id}/snapshot` | Publish a single reading immediately |
-| `GET` | `/api/v1/readings` | Recent history; optional `asset_id` and `limit` filters |
-| `GET` | `/api/v1/stream` | SSE event stream; optional `asset_id` filter |
+The existing AI4I classification model is not applied to gearbox or pump readings: its features describe a different milling-machine dataset. Current telemetry anomaly handling is threshold-based. The report is a rule-based review draft; automatic email, approved work orders, and an equipment-specific failure-forecast model are not implemented in this stream path.
 
-Each SSE event is named `telemetry`; its JSON payload includes `sequence`, `asset_id`,
-`asset_name`, `location`, `timestamp`, `parameters`, `units`, `abnormal`, and
-`threshold_hits`. The numeric sequence is also the SSE event ID so browsers can resume
-after a reconnect.
+## Request flow
 
-Example browser consumer:
+1. The simulator produces a timestamped reading for one asset.
+2. Its SSE endpoint publishes the reading.
+3. The simulator bridge normalizes the payload and queues it for delivery.
+4. The bridge posts the reading to the MaintAI API.
+5. Pydantic validation checks the request; the telemetry service stores it in PostgreSQL and calculates threshold hits.
+6. An abnormal episode creates or updates a maintenance review report; normal readings can clear the active report when all latest measurement points are below thresholds.
+7. The main UI shows recent readings and reports. The assistant retrieves available guidance and adds the latest telemetry context to its answer.
 
-```js
-const source = new EventSource('http://localhost:8091/api/v1/stream?asset_id=P201-COOLING-WATER-PUMP')
-source.addEventListener('telemetry', (event) => {
-  const reading = JSON.parse(event.data)
-  console.log(reading.timestamp, reading.parameters)
-})
-```
+## Main services and ports
 
-## Deployment topology
+| Service | Host port | Purpose |
+| --- | ---: | --- |
+| `frontend` | 5173 | Main MaintAI website |
+| `backend` | 8000 | REST API and MaintAI SSE |
+| `simulator` | 8091 | Separate simulator website, REST API, and SSE |
+| `simulator-bridge` | internal only | Forwards simulator events into the backend |
+| `db` | internal only | PostgreSQL with pgvector |
 
-```mermaid
-flowchart TB
-    Browser["Browser"] -->|"HTTP :8091"| Container["Docker container<br/>FastAPI + static UI"]
-    Consumer["Consumer service"] -->|"REST / SSE :8091"| Container
-    Container --> Runtime["In-memory state and bounded event history"]
-```
+Change host ports in `.env`. Compose services use their service names on the internal network (for example, `http://simulator:8000` and `http://backend:8000`).
 
-Run one container with Docker Compose. Its default host port is `8091`, which avoids the
-MaintAI app's usual UI and API ports. The simulator state and history are intentionally
-ephemeral; a container restart resets them. Add durable storage or a broker only when the
-prototype needs persistence or multi-instance delivery.
+## API and data
 
-## Extension points
+The simulator source and receiver use timestamped JSON readings. MaintAI validates the asset identity, measurement point, timestamp, source, parameters, and units. It persists each reading in `telemetry_readings`; threshold episode summaries and observations are persisted in `maintenance_reports`.
 
-- Add a machine entry in `EQUIPMENT` to register another simulated asset.
-- Adjust `SENSORS` to add channels, engineering units, markers, and simulation behavior.
-- Replace the in-memory history and subscriber queues with a durable database or message
-  broker for long-term retention and multi-process deployments.
-- Add authentication and restrict `CORS_ORIGINS` before exposing the API beyond a trusted
-  prototype network.
+The MaintAI telemetry API is the integration contract for future field gateways as well as the simulator. The simulator can be replaced by a field gateway that posts the same schema to `POST /api/v1/telemetry/readings`.
+
+## Future architecture
+
+The source code separates data ingestion, ML inference, retrieval, assistant responses, and analytics so equipment-specific models, approved manuals/SOPs, human approval records, notifications, and outcome-based training can be added. Forecasting for the gearbox and pump requires suitable labeled time-series data and evaluation; the existing AI4I model is not a substitute.
+
+See [docs/task-checklist.md](task-checklist.md) for the project's current implementation status.
