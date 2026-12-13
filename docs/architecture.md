@@ -69,7 +69,7 @@ after a reconnect.
 Example browser consumer:
 
 ```js
-const source = new EventSource('http://localhost:8090/api/v1/stream?asset_id=P201-COOLING-WATER-PUMP')
+const source = new EventSource('http://localhost:8091/api/v1/stream?asset_id=P201-COOLING-WATER-PUMP')
 source.addEventListener('telemetry', (event) => {
   const reading = JSON.parse(event.data)
   console.log(reading.timestamp, reading.parameters)
@@ -80,12 +80,12 @@ source.addEventListener('telemetry', (event) => {
 
 ```mermaid
 flowchart TB
-    Browser["Browser"] -->|"HTTP :8090"| Container["Docker container<br/>FastAPI + static UI"]
-    Consumer["Consumer service"] -->|"REST / SSE :8090"| Container
+    Browser["Browser"] -->|"HTTP :8091"| Container["Docker container<br/>FastAPI + static UI"]
+    Consumer["Consumer service"] -->|"REST / SSE :8091"| Container
     Container --> Runtime["In-memory state and bounded event history"]
 ```
 
-Run one container with Docker Compose. Its default host port is `8090`, which avoids the
+Run one container with Docker Compose. Its default host port is `8091`, which avoids the
 MaintAI app's usual UI and API ports. The simulator state and history are intentionally
 ephemeral; a container restart resets them. Add durable storage or a broker only when the
 prototype needs persistence or multi-instance delivery.

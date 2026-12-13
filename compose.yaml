@@ -3,7 +3,7 @@ services:
     build: .
     container_name: maintai-simulator
     ports:
-      - "${SIMULATOR_PORT:-8090}:8000"
+      - "${SIMULATOR_PORT:-8091}:8000"
     environment:
       CORS_ORIGINS: "${CORS_ORIGINS:-*}"
     restart: unless-stopped

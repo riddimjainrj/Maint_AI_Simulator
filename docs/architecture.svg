@@ -19,7 +19,7 @@
     <text x="92" y="228" class="head">Operator</text><text x="92" y="259" class="body">Select asset and measurement point</text><text x="92" y="284" class="body">Start / stop the independent stream</text><text x="92" y="309" class="body">Set values or ramp one sensor</text><text x="92" y="340" class="small">Manual snapshot · live trend chart</text>
     <rect x="435" y="155" width="350" height="235" rx="18" fill="#fff" stroke="#dce8de"/>
     <rect x="435" y="155" width="350" height="9" rx="5" fill="#4d9a75"/>
-    <text x="465" y="205" class="head">Simulator UI · Browser</text><text x="465" y="239" class="body">HTML · CSS · JavaScript</text><text x="465" y="267" class="body">Equipment controls and trend visualization</text><text x="465" y="295" class="body">SSE client with automatic reconnect</text><text x="465" y="338" class="small">Served by FastAPI at http://localhost:8090</text>
+    <text x="465" y="205" class="head">Simulator UI · Browser</text><text x="465" y="239" class="body">HTML · CSS · JavaScript</text><text x="465" y="267" class="body">Equipment controls and trend visualization</text><text x="465" y="295" class="body">SSE client with automatic reconnect</text><text x="465" y="338" class="small">Served by FastAPI at http://localhost:8091</text>
     <rect x="860" y="140" width="505" height="455" rx="20" fill="#fff" stroke="#d5e4d9"/>
     <rect x="860" y="140" width="505" height="10" rx="5" fill="url(#green)"/>
     <text x="895" y="193" class="head">FastAPI simulator service</text><text x="895" y="221" class="small">One process · independent state per asset</text>
@@ -38,5 +38,5 @@
   <path d="M1100 353V380" class="line"/><path d="M1225 353V380" class="line"/>
   <path d="M1010 466V485" class="line"/><path d="M1225 466V485" class="line"/>
   <path d="M860 530H790" class="line"/><text x="796" y="513" class="small">GET history / SSE</text>
-  <rect x="65" y="745" width="1300" height="60" rx="14" fill="#e6efe7"/><text x="92" y="781" class="body">API: GET /machines · PATCH /machines/{id} · POST /snapshot · GET /readings · GET /stream</text><text x="1335" y="781" text-anchor="end" class="small">Docker Compose · host port 8090</text>
+  <rect x="65" y="745" width="1300" height="60" rx="14" fill="#e6efe7"/><text x="92" y="781" class="body">API: GET /machines · PATCH /machines/{id} · POST /snapshot · GET /readings · GET /stream</text><text x="1335" y="781" text-anchor="end" class="small">Docker Compose · host port 8091</text>
 </svg>

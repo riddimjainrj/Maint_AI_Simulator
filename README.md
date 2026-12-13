@@ -11,7 +11,7 @@ cd Maint_AI_Simulator
 docker compose up -d --build
 ```
 
-Open **http://localhost:8090**. To stop it, run `docker compose down` from that same folder. If port 8090 is occupied, copy `.env.example` to `.env` and change `SIMULATOR_PORT`.
+Open **http://localhost:8091**. To stop it, run `docker compose down` from that same folder. If port 8091 is occupied, copy `.env.example` to `.env` and change `SIMULATOR_PORT`.
 
 ## Run with Python
 
@@ -24,10 +24,10 @@ python -m venv .venv
 # Git Bash:
 # source .venv/Scripts/activate
 python -m pip install -r requirements.txt
-uvicorn app:app --reload --host 0.0.0.0 --port 8090
+uvicorn app:app --reload --host 0.0.0.0 --port 8091
 ```
 
-Open **http://localhost:8090**. The UI runs in the same service as the API.
+Open **http://localhost:8091**. The UI runs in the same service as the API.
 
 ## Included equipment
 
@@ -38,7 +38,7 @@ Each machine has axial, vertical, and horizontal vibration plus bearing temperat
 
 ## API
 
-Interactive API documentation is at **http://localhost:8090/docs**.
+Interactive API documentation is at **http://localhost:8091/docs**.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -53,13 +53,13 @@ Interactive API documentation is at **http://localhost:8090/docs**.
 Read the stream from a terminal with:
 
 ```sh
-curl -N "http://localhost:8090/api/v1/stream?asset_id=P201-COOLING-WATER-PUMP"
+curl -N "http://localhost:8091/api/v1/stream?asset_id=P201-COOLING-WATER-PUMP"
 ```
 
 Or from another browser application:
 
 ```js
-const source = new EventSource('http://localhost:8090/api/v1/stream?asset_id=P201-COOLING-WATER-PUMP')
+const source = new EventSource('http://localhost:8091/api/v1/stream?asset_id=P201-COOLING-WATER-PUMP')
 source.addEventListener('telemetry', (event) => {
   const reading = JSON.parse(event.data)
   console.log(reading.timestamp, reading.parameters, reading.abnormal)
