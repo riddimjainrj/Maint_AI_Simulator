@@ -82,7 +82,7 @@ To change host ports, copy `.env.example` to `.env` and edit `FRONTEND_PORT`, `B
 
 ## Deploy on Render
 
-The root [`render.yaml`](render.yaml) Blueprint defines the frontend, backend API, simulator, and PostgreSQL database. It builds the Dockerfiles from this GitHub repository; it does not run `docker compose` on Render. The frontend proxies API calls to the backend. On Render, the simulator forwards readings directly to the backend over Render's private network, so no separate worker is needed. The local Docker Compose stack continues to use the simulator bridge service.
+The root [`render.yaml`](render.yaml) Blueprint defines the frontend, backend API, simulator, and PostgreSQL database. It builds the Dockerfiles from this GitHub repository; it does not run `docker compose` on Render. The frontend proxies API calls to the backend. On Render's free web plans, the frontend and simulator reach the backend through its public HTTPS URL because free services cannot receive private-network requests. The simulator forwards readings directly, so no separate worker is needed. The local Docker Compose stack continues to use the simulator bridge service.
 
 1. Push this repository to GitHub.
 2. In Render, choose **New** → **Blueprint**, connect this repository, and select the branch containing `render.yaml`.

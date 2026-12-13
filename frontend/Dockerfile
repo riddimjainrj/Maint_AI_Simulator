@@ -12,8 +12,9 @@ RUN npm run build
 
 FROM nginx:alpine
 ENV PORT=80 \
-    BACKEND_HOSTPORT=backend:8000 \
-    NGINX_ENVSUBST_FILTER=^(BACKEND_HOSTPORT|PORT)$
+    BACKEND_HOST=backend:8000 \
+    BACKEND_SCHEME=http \
+    NGINX_ENVSUBST_FILTER=^(BACKEND_HOST|BACKEND_SCHEME|PORT)$
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

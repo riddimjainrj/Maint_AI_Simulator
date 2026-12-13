@@ -19,11 +19,13 @@ services:
     envVars:
       - key: PORT
         value: "10000"
-      - key: BACKEND_HOSTPORT
+      - key: BACKEND_HOST
         fromService:
           name: maintai-backend
           type: web
-          property: hostport
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: BACKEND_SCHEME
+        value: https
       - key: VITE_SIMULATOR_HOST
         fromService:
           name: maintai-simulator
@@ -71,8 +73,8 @@ services:
     envVars:
       - key: PORT
         value: "10000"
-      - key: MAINTAI_API_HOSTPORT
+      - key: MAINTAI_API_URL
         fromService:
           name: maintai-backend
           type: web
-          property: hostport
+          envVarKey: RENDER_EXTERNAL_URL

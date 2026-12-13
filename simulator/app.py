@@ -96,7 +96,10 @@ next_sequence = 0
 simulation_task: asyncio.Task[None] | None = None
 forwarding_task: asyncio.Task[None] | None = None
 forward_queue: asyncio.Queue[dict[str, object]] = asyncio.Queue(maxsize=10_000)
+maintai_api_url = os.getenv("MAINTAI_API_URL", "").strip().rstrip("/")
 maintai_api_hostport = os.getenv("MAINTAI_API_HOSTPORT", "").strip()
+if not maintai_api_url and maintai_api_hostport:
+    maintai_api_url = f"http://{maintai_api_hostport}"
 
 
 def _post_to_maintai(reading: dict[str, object]) -> None:
@@ -106,7 +109,7 @@ def _post_to_maintai(reading: dict[str, object]) -> None:
         for key in ("asset_id", "asset_name", "site", "location", "timestamp", "source", "parameters", "units")
     }
     request = Request(
-        f"http://{maintai_api_hostport}/api/v1/telemetry/readings",
+        f"{maintai_api_url}/api/v1/telemetry/readings",
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
@@ -185,7 +188,7 @@ async def _publish(machine: MachineRuntime) -> dict[str, object]:
                 except asyncio.QueueEmpty:
                     pass
             queue.put_nowait(reading)
-    if maintai_api_hostport:
+    if maintai_api_url:
         try:
             forward_queue.put_nowait(reading)
         except asyncio.QueueFull:
@@ -214,7 +217,7 @@ async def _simulation_loop() -> None:
 async def lifespan(_: FastAPI):
     global simulation_task, forwarding_task
     simulation_task = asyncio.create_task(_simulation_loop())
-    if maintai_api_hostport:
+    if maintai_api_url:
         forwarding_task = asyncio.create_task(_forward_readings())
     yield
     simulation_task.cancel()

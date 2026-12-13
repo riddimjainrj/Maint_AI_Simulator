@@ -91,8 +91,9 @@ services:
     restart: unless-stopped
     environment:
       PORT: 80
-      BACKEND_HOSTPORT: backend:8000
-      NGINX_ENVSUBST_FILTER: ^(BACKEND_HOSTPORT|PORT)$
+      BACKEND_HOST: backend:8000
+      BACKEND_SCHEME: http
+      NGINX_ENVSUBST_FILTER: ^(BACKEND_HOST|BACKEND_SCHEME|PORT)$
     depends_on:
       backend:
         condition: service_healthy
