@@ -102,7 +102,9 @@ The simulator's API documentation is at http://localhost:8091/docs. Its event st
 
 ## Current prototype boundaries
 
-The incoming gearbox and pump readings are checked against configured threshold markers. They are not scored by the existing AI4I milling-machine model, whose input features describe a different equipment and dataset. The current telemetry report is a rule-based review draft; it does not automatically generate an LLM prescription or send email. The RAG assistant uses the guidance available under `backend/app/rag/knowledge/`; configure `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` in `.env` to enable an OpenAI-compatible chat endpoint. Recommendations remain decision support and require qualified human review.
+The incoming gearbox and pump readings are checked against configured threshold markers. They are not scored by the existing AI4I milling-machine model, whose input features describe a different equipment and dataset. The current telemetry report is a rule-based review draft; it does not automatically generate an LLM prescription or send email. The RAG assistant retrieves from the guidance available under `backend/app/rag/knowledge/` using local keyword search, then can use an OpenAI-compatible API to generate the answer.
+
+To enable Groq answer generation, copy `.env.example` to `.env`, add your Groq API key to `LLM_API_KEY`, and keep `LLM_BASE_URL=https://api.groq.com/openai/v1` and `LLM_MODEL=openai/gpt-oss-120b` (or choose a model enabled for your Groq account). Compose reads `.env`, not `.env.example`. After saving `.env`, run `docker compose up -d --force-recreate backend`. Keep the key only in `.env` or deployment secrets; never commit it. If no key is configured or the provider is unavailable, the assistant falls back to local retrieval. Recommendations remain decision support and require qualified human review.
 
 The simulator holds its current values and recent events in memory, so those reset when its container restarts. MaintAI telemetry is persisted in PostgreSQL. The simulator bridge has its own durable queue for readings waiting to be delivered.
 

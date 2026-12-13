@@ -1,6 +1,8 @@
 """Retrieval-grounded assistant for the current equipment prototype."""
 
 import json
+import logging
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from sqlalchemy import select
@@ -10,6 +12,8 @@ from app.core.config import get_settings
 from app.models.telemetry import TelemetryReading
 from app.rag.retrieval import retrieve
 from app.schemas.assistant import ChatRequest, ChatResponse
+
+logger = logging.getLogger(__name__)
 
 
 def answer_question(db: Session, request: ChatRequest) -> ChatResponse:
@@ -116,8 +120,20 @@ def answer_question(db: Session, request: ChatRequest) -> ChatResponse:
             if isinstance(generated, str) and generated.strip():
                 answer = generated.strip()
                 mode = f"RAG + LLM ({settings.llm_model})"
-        except Exception:
+        except HTTPError as exc:
+            provider_error = exc.read(1000).decode("utf-8", errors="replace")
+            logger.warning(
+                "LLM provider returned HTTP %s: %s",
+                exc.code,
+                provider_error[:500],
+            )
+            mode = "local-retrieval fallback (LLM unavailable)"
+        except Exception as exc:
             # Keep the local grounded response available if the optional provider is offline.
+            logger.warning(
+                "LLM request failed; using local retrieval fallback (%s)",
+                type(exc).__name__,
+            )
             mode = "local-retrieval fallback (LLM unavailable)"
     return ChatResponse(
         answer=answer,

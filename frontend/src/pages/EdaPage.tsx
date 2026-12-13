@@ -7,6 +7,8 @@ import {
   type DatasetInfo,
   type EdaBundle,
   type QualityReport,
+  fetchTelemetryReadings,
+  type TelemetryReading,
 } from '../api/client'
 import { COLORS } from '../components/chartColors'
 import { BoxPlots, ClassHistogram, CorrelationHeatmap, HorizontalBars, Legend } from '../components/charts'
@@ -43,6 +45,100 @@ function Stat({ label, value }: { label: string; value: string }) {
       <div className="text-xs text-slate-500">{label}</div>
       <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{value}</div>
     </div>
+  )
+}
+
+function LiveSimulatorAnalysis() {
+  const [readings, setReadings] = useState<TelemetryReading[]>([])
+  const [storedCount, setStoredCount] = useState(0)
+  const [assetId, setAssetId] = useState('all')
+  const [error, setError] = useState<string | null>(null)
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
+
+  useEffect(() => {
+    let active = true
+    const refresh = async () => {
+      try {
+        const result = await fetchTelemetryReadings(500)
+        if (!active) return
+        setReadings(result.readings.filter((reading) => reading.source === 'simulation'))
+        setStoredCount(result.totalCount)
+        setUpdatedAt(new Date())
+        setError(null)
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : 'Could not load simulator telemetry')
+      }
+    }
+    void refresh()
+    const timer = window.setInterval(() => void refresh(), 3000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [])
+
+  const assets = Array.from(new Map(readings.map((reading) => [reading.asset_id, reading.asset_name])).entries())
+  const selected = assetId === 'all' ? readings : readings.filter((reading) => reading.asset_id === assetId)
+  const chronological = [...selected].reverse()
+  const parameters = Array.from(new Set(selected.flatMap((reading) => Object.keys(reading.parameters))))
+  const abnormalCount = selected.filter((reading) => reading.abnormal).length
+  const recent = selected.slice(0, 20)
+
+  return (
+    <Card title="Live simulator data analysis" subtitle="Saved telemetry from the simulator, refreshed every 3 seconds. Historical readings remain in PostgreSQL; charts show the latest 500 stored readings.">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-sm">
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+          <span className="font-medium text-slate-800">Reading stored by MaintAI</span>
+          {updatedAt && <span className="text-slate-500">· refreshed {updatedAt.toLocaleTimeString()}</span>}
+        </div>
+        <label className="text-sm text-slate-600">Equipment{' '}
+          <select value={assetId} onChange={(event) => setAssetId(event.target.value)} className="rounded-md border border-slate-300 bg-white px-2 py-1">
+            <option value="all">All simulated equipment</option>
+            {assets.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+      </div>
+      {error && <p className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">Telemetry refresh failed: {error}</p>}
+      {selected.length === 0 ? <p className="mt-4 rounded-md bg-slate-50 p-5 text-sm text-slate-600">No simulator readings are stored yet. Start an equipment simulator; incoming readings will appear here automatically.</p> : <>
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Stat label="Stored telemetry (all sources)" value={storedCount.toLocaleString()} />
+          <Stat label="Simulator readings in chart window" value={selected.length.toLocaleString()} />
+          <Stat label="Equipment reporting" value={new Set(selected.map((reading) => reading.asset_id)).size.toString()} />
+          <Stat label="Abnormal readings in window" value={abnormalCount.toLocaleString()} />
+        </div>
+        <div className="mt-5 grid gap-4 md:grid-cols-2">
+          {parameters.map((parameter) => {
+            const values = chronological.flatMap((reading) => {
+              const value = reading.parameters[parameter]
+              return value === undefined ? [] : [{ value, abnormal: reading.abnormal }]
+            })
+            const min = Math.min(...values.map((item) => item.value))
+            const max = Math.max(...values.map((item) => item.value))
+            const mean = values.reduce((sum, item) => sum + item.value, 0) / values.length
+            const width = 420
+            const height = 100
+            const span = max - min || 1
+            const points = values.map((item, index) => `${(index / Math.max(values.length - 1, 1)) * width},${height - ((item.value - min) / span) * (height - 12) - 6}`).join(' ')
+            const unit = selected.find((reading) => reading.units[parameter])?.units[parameter] ?? ''
+            return <section key={parameter} className="rounded-md border border-slate-200 p-3">
+              <div className="flex items-baseline justify-between gap-2"><h3 className="text-sm font-semibold text-slate-800">{parameter} <span className="font-normal text-slate-500">{unit}</span></h3><span className="text-xs text-slate-500">now {selected[0].parameters[parameter] ?? '—'} · avg {mean.toFixed(2)} · min/max {min.toFixed(2)} / {max.toFixed(2)}</span></div>
+              <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${parameter} recent trend`} className="mt-2 h-28 w-full overflow-visible">
+                <line x1="0" y1="94" x2={width} y2="94" stroke="#e2e8f0" />
+                <polyline points={points} fill="none" stroke="#16845b" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+              </svg>
+              <div className="flex justify-between text-[11px] text-slate-400"><span>min {min.toFixed(2)}</span><span>{values.length} recent samples</span><span>max {max.toFixed(2)}</span></div>
+            </section>
+          })}
+        </div>
+        <div className="mt-5 overflow-x-auto rounded-md border border-slate-200">
+          <table className="w-full min-w-max text-right text-sm tabular-nums">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-3 py-2 text-left">Reading time</th><th className="px-3 py-2 text-left">Equipment / point</th>{parameters.map((parameter) => <th key={parameter} className="px-3 py-2">{parameter}</th>)}<th className="px-3 py-2 text-left">Status</th></tr></thead>
+            <tbody>{recent.map((reading) => <tr key={reading.id} className="border-t border-slate-100"><td className="px-3 py-2 text-left">{new Date(reading.timestamp).toLocaleString()}</td><td className="px-3 py-2 text-left">{reading.asset_name} · {reading.location}</td>{parameters.map((parameter) => <td key={parameter} className="px-3 py-2">{reading.parameters[parameter] ?? '—'} {reading.units[parameter] ?? ''}</td>)}<td className={`px-3 py-2 text-left font-medium ${reading.abnormal ? 'text-amber-700' : 'text-emerald-700'}`}>{reading.abnormal ? 'Threshold alert' : 'Normal'}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </>}
+    </Card>
   )
 }
 
@@ -308,6 +404,8 @@ export default function EdaPage() {
           </select>
         </label>
       </div>
+
+      <LiveSimulatorAnalysis />
 
       <UploadPanel
         onUploaded={(dataset) => {
