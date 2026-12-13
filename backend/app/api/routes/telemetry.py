@@ -45,20 +45,34 @@ def _telemetry_event_stream(asset_id: str | None, last_event_id: str | None) -> 
             statement = select(TelemetryReading).where(
                 or_(
                     TelemetryReading.received_at > cursor_time,
-                    and_(TelemetryReading.received_at == cursor_time, TelemetryReading.id > cursor_id),
+                    and_(
+                        TelemetryReading.received_at == cursor_time,
+                        TelemetryReading.id > cursor_id,
+                    ),
                 )
             )
             if asset_id:
                 statement = statement.where(TelemetryReading.asset_id == asset_id)
-            rows = list(db.scalars(statement.order_by(TelemetryReading.received_at, TelemetryReading.id).limit(100)))
+            rows = list(
+                db.scalars(
+                    statement.order_by(TelemetryReading.received_at, TelemetryReading.id).limit(100)
+                )
+            )
             events = [
-                (row.received_at, row.id, json.dumps(to_telemetry_response(row).model_dump(mode="json")))
+                (
+                    row.received_at,
+                    row.id,
+                    json.dumps(to_telemetry_response(row).model_dump(mode="json")),
+                )
                 for row in rows
             ]
         if events:
             for received_at, reading_id, payload in events:
                 cursor_time, cursor_id = received_at, reading_id
-                yield f"id: {received_at.isoformat()}|{reading_id}\nevent: telemetry\ndata: {payload}\n\n"
+                yield (
+                    f"id: {received_at.isoformat()}|{reading_id}\n"
+                    f"event: telemetry\ndata: {payload}\n\n"
+                )
             time.sleep(1)
         else:
             yield ": keep-alive\n\n"
@@ -122,4 +136,3 @@ def list_reports(
 ) -> MaintenanceReportsResponse:
     reports = list_maintenance_reports(db, asset_id, limit)
     return MaintenanceReportsResponse(reports=reports, count=len(reports))
-

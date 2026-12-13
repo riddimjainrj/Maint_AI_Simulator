@@ -32,4 +32,3 @@ class TelemetryReading(Base):
     parameters: Mapped[dict[str, float]] = mapped_column(JSON)
     units: Mapped[dict[str, str]] = mapped_column(JSON)
     threshold_hits: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
-

@@ -64,4 +64,3 @@ class TelemetryReadingsResponse(BaseModel):
     readings: list[TelemetryReadingOut]
     count: int
     total_count: int
-

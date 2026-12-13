@@ -80,7 +80,9 @@ class DurableQueue:
 
     def persist(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=self.path.parent, delete=False) as temp:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=self.path.parent, delete=False
+        ) as temp:
             for item in self.pending:
                 temp.write(json.dumps(item, separators=(",", ":")) + "\n")
             temp_path = Path(temp.name)

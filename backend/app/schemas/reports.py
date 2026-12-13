@@ -29,4 +29,3 @@ class TelemetryIngestResponse(BaseModel):
     reading: TelemetryReadingOut
     report_generated: bool
     report: MaintenanceReportOut | None
-
