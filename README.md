@@ -82,15 +82,15 @@ To change host ports, copy `.env.example` to `.env` and edit `FRONTEND_PORT`, `B
 
 ## Deploy on Render
 
-The root [`render.yaml`](render.yaml) Blueprint defines the frontend, backend API, simulator, simulator bridge, and PostgreSQL database. It builds the Dockerfiles from this GitHub repository; it does not run `docker compose` on Render. The bridge uses Render private service addresses, and the frontend proxies API calls to the backend.
+The root [`render.yaml`](render.yaml) Blueprint defines the frontend, backend API, simulator, and PostgreSQL database. It builds the Dockerfiles from this GitHub repository; it does not run `docker compose` on Render. The frontend proxies API calls to the backend. On Render, the simulator forwards readings directly to the backend over Render's private network, so no separate worker is needed. The local Docker Compose stack continues to use the simulator bridge service.
 
 1. Push this repository to GitHub.
 2. In Render, choose **New** → **Blueprint**, connect this repository, and select the branch containing `render.yaml`.
-3. Review the services and plans before applying. The simulator bridge uses a paid background-worker plan and a persistent disk; Render does not offer free background workers. The frontend, backend, simulator, and database are set to free plans for prototype testing.
+3. Review the services and plans before applying. The frontend, backend, simulator, and database are set to free plans for prototype testing.
 4. When prompted, enter `LLM_API_KEY` in Render. Keep the key in Render's environment settings; never commit `.env`.
 5. Wait for all services to deploy. Open the `maintai-frontend` URL, then use **Open simulator** to open the separate simulator site.
 
-The database migration enables `pgvector`; Render Postgres supports that extension. A free Render Postgres database expires after 30 days, and free web services can spin down when idle, so this Blueprint is for a prototype and may have cold starts or interrupted simulations. Upgrade the database and web service plans for continuous use, and back up data before a free database expires.
+The database migration enables `pgvector`; Render Postgres supports that extension. Free Render Postgres expires after 30 days, and free web services can spin down when idle, so this setup is for a prototype and does not guarantee uninterrupted streaming or permanent history. Keep the simulator page active while demonstrating the stream, and export important data before the free database expires.
 
 ## Python development
 

@@ -71,29 +71,8 @@ services:
     envVars:
       - key: PORT
         value: "10000"
-
-  # Always-on process forwarding simulator SSE events to the MaintAI API.
-  - type: worker
-    name: maintai-simulator-bridge
-    runtime: docker
-    plan: 0.5c-512mb
-    region: singapore
-    rootDir: streaming
-    dockerfilePath: ./Dockerfile
-    envVars:
-      - key: SIMULATOR_HOSTPORT
-        fromService:
-          name: maintai-simulator
-          type: web
-          property: hostport
       - key: MAINTAI_API_HOSTPORT
         fromService:
           name: maintai-backend
           type: web
           property: hostport
-      - key: SIMULATOR_BRIDGE_SPOOL
-        value: /var/lib/maintai/simulator-pending.jsonl
-    disk:
-      name: simulator-bridge-spool
-      mountPath: /var/lib/maintai
-      sizeGB: 1

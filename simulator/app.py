@@ -7,11 +7,14 @@ import json
 import math
 import os
 import random
+import sys
 from collections import deque
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -91,6 +94,45 @@ subscribers: set[asyncio.Queue[dict[str, object]]] = set()
 state_lock = asyncio.Lock()
 next_sequence = 0
 simulation_task: asyncio.Task[None] | None = None
+forwarding_task: asyncio.Task[None] | None = None
+forward_queue: asyncio.Queue[dict[str, object]] = asyncio.Queue(maxsize=10_000)
+maintai_api_hostport = os.getenv("MAINTAI_API_HOSTPORT", "").strip()
+
+
+def _post_to_maintai(reading: dict[str, object]) -> None:
+    """Forward a simulator reading to MaintAI when deployed with Render."""
+    payload = {
+        key: reading[key]
+        for key in ("asset_id", "asset_name", "site", "location", "timestamp", "source", "parameters", "units")
+    }
+    request = Request(
+        f"http://{maintai_api_hostport}/api/v1/telemetry/readings",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urlopen(request, timeout=10) as response:
+        response.read()
+
+
+async def _forward_readings() -> None:
+    """Retry temporary API failures without blocking live simulator events."""
+    while True:
+        reading = await forward_queue.get()
+        try:
+            await asyncio.to_thread(_post_to_maintai, reading)
+        except HTTPError as error:
+            detail = error.read().decode("utf-8", errors="replace")[:300]
+            print(f"[simulator-forwarder] MaintAI returned HTTP {error.code}: {detail}", file=sys.stderr, flush=True)
+            if error.code >= 500:
+                await asyncio.sleep(2)
+                await forward_queue.put(reading)
+        except OSError as error:
+            print(f"[simulator-forwarder] MaintAI unavailable; retrying: {error}", file=sys.stderr, flush=True)
+            await asyncio.sleep(2)
+            await forward_queue.put(reading)
+        finally:
+            forward_queue.task_done()
 
 
 def _machine_payload(machine: MachineRuntime) -> dict[str, object]:
@@ -143,6 +185,11 @@ async def _publish(machine: MachineRuntime) -> dict[str, object]:
                 except asyncio.QueueEmpty:
                     pass
             queue.put_nowait(reading)
+    if maintai_api_hostport:
+        try:
+            forward_queue.put_nowait(reading)
+        except asyncio.QueueFull:
+            print("[simulator-forwarder] queue full; dropped one reading", file=sys.stderr, flush=True)
     return reading
 
 
@@ -165,14 +212,22 @@ async def _simulation_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global simulation_task
+    global simulation_task, forwarding_task
     simulation_task = asyncio.create_task(_simulation_loop())
+    if maintai_api_hostport:
+        forwarding_task = asyncio.create_task(_forward_readings())
     yield
     simulation_task.cancel()
     try:
         await simulation_task
     except asyncio.CancelledError:
         pass
+    if forwarding_task is not None:
+        forwarding_task.cancel()
+        try:
+            await forwarding_task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(title="MaintAI Two-Machine Simulator API", version="1.0.0", lifespan=lifespan)
