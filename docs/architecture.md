@@ -31,11 +31,11 @@ Docker Compose starts PostgreSQL, the backend, the main frontend, the separate s
 
 ## Current behavior and boundaries
 
-The simulator generates two assets with independent sensor values: a process fan gearbox and a centrifugal pump. Each asset can run or stop independently, change measurement point, adjust values, and ramp one parameter. It emits REST-readable snapshots and SSE events.
+The simulator generates three assets with independent sensor values: a process fan gearbox, a centrifugal pump, and an AI4I-shaped generic manufacturing process. Each asset can run or stop independently, change measurement point, adjust values, and ramp one parameter. It emits REST-readable snapshots and SSE events.
 
 The bridge consumes simulator SSE events, removes simulator-only fields, and posts readings to `POST /api/v1/telemetry/readings`. It retries after connection failures and stores readings in a Docker volume while the MaintAI API is unavailable. The backend validates the request, stores it in PostgreSQL, evaluates configured threshold markers, and creates or updates one report for an active abnormal episode. The main website reads telemetry and reports from the backend. The RAG assistant combines current stored telemetry with the local maintenance guidance available in the repository.
 
-The existing AI4I classification model is not applied to gearbox or pump readings: its features describe a different milling-machine dataset. Current telemetry anomaly handling is threshold-based. The report is a rule-based review draft; automatic email, approved work orders, and an equipment-specific failure-forecast model are not implemented in this stream path.
+The AI4I classifier is applied only to the matching AI4I-shaped process stream; its features are not compatible with the gearbox or pump readings. For the AI4I profile, the backend projects the latest simulated history six samples ahead, evaluates projected operating states with the classifier and documented AI4I failure conditions, and flags statistical outliers. A raised projected risk creates a human-review report. This prototype projection is not a validated remaining-life estimate. Automatic email and approved work orders are not implemented.
 
 ## Request flow
 

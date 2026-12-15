@@ -103,7 +103,7 @@ def receive_reading(
     settings: Settings = Depends(get_settings),
 ) -> TelemetryIngestResponse:
     """Store a reading and create/update one report per abnormal episode."""
-    return create_telemetry_reading(db, body, settings.telemetry_thresholds)
+    return create_telemetry_reading(db, body, settings.telemetry_thresholds, settings)
 
 
 @router.get("/readings", response_model=TelemetryReadingsResponse)

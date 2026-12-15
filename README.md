@@ -15,7 +15,7 @@ The main MaintAI website has four work areas:
 - **Data & EDA**: dataset inspection and exploratory analysis.
 - **RAG assistant**: questions grounded in available maintenance guidance and current stored readings.
 
-The simulator is a separate website with controls for two assets: a process fan gearbox and a centrifugal cooling-water pump. Each can stream axial, vertical, horizontal vibration and bearing temperature independently. The simulator publishes telemetry over REST and Server-Sent Events (SSE).
+The simulator is a separate website with controls for three assets: a process fan gearbox, a centrifugal cooling-water pump, and an AI4I-shaped generic manufacturing process machine. The rotating assets stream three-axis vibration and bearing temperature. The AI4I profile streams air temperature, process temperature, rotational speed, torque, and tool wear using the AI4I units and feature names. Each asset can stream independently over REST and Server-Sent Events (SSE).
 
 ## Data flow
 
@@ -33,6 +33,8 @@ Main MaintAI website (:5173)
 ```
 
 The bridge normalizes simulator events to the backend schema. If the backend is temporarily unavailable, it queues received readings on a Docker volume and retries delivery.
+
+For the AI4I profile, MaintAI trains a Random Forest classifier from the public AI4I 2020 labeled dataset during the backend Docker image build. During streaming, the backend projects the latest AI4I sensor history six samples ahead, scores the projected states with that classifier, checks the dataset's documented failure conditions, and flags statistical outliers. An elevated model score or projected failure condition creates or updates one maintenance review report for that asset. The dashboard signal graph shows the observed series, six-sample linear projection, outlier markers, and configured review markers. The classifier's score is a dataset-based indicator, not a calibrated real-world probability or a time-to-failure estimate.
 
 ## Technology stack
 
@@ -114,7 +116,9 @@ The simulator's API documentation is at http://localhost:8091/docs. Its event st
 
 ## Current prototype boundaries
 
-The incoming gearbox and pump readings are checked against configured threshold markers. They are not scored by the existing AI4I milling-machine model, whose input features describe a different equipment and dataset. The current telemetry report is a rule-based review draft; it does not automatically generate an LLM prescription or send email. The RAG assistant retrieves from the guidance available under `backend/app/rag/knowledge/` using local keyword search, then can use an OpenAI-compatible API to generate the answer.
+The gearbox and pump readings are checked against their configured threshold markers; the AI4I classifier does not score those rotating-equipment signals because their sensor features differ. The AI4I profile is a generic synthetic manufacturing process profile based on UCI AI4I 2020, not a named OEM machine. AI4I has labeled rows but no timestamps, so the classifier learns a failure label; its six-sample forecast is built from the simulator's live time series. This supports an early review alert in the prototype, not a validated RUL estimate or a guarantee that maintenance will prevent a failure. The current telemetry report is a review draft with suggested checks; it does not automatically generate an LLM prescription or send email. The RAG assistant retrieves from guidance under `backend/app/rag/knowledge/` using local keyword search, then can use an OpenAI-compatible API to generate answers.
+
+The Render backend image downloads the canonical AI4I CSV from UCI, verifies its published SHA-256, stores the CSV for the Data & EDA page, trains a Random Forest, and packages the exported model bundle into the image. A successful backend image build therefore requires outbound access to the UCI dataset URL. The full experiment-tracking workflow remains available separately with `python -m app.ml.training.train` from the backend folder.
 
 To enable Groq answer generation, copy `.env.example` to `.env`, add your Groq API key to `LLM_API_KEY`, and keep `LLM_BASE_URL=https://api.groq.com/openai/v1` and `LLM_MODEL=openai/gpt-oss-120b` (or choose a model enabled for your Groq account). Compose reads `.env`, not `.env.example`. After saving `.env`, run `docker compose up -d --force-recreate backend`. Keep the key only in `.env` or deployment secrets; never commit it. If no key is configured or the provider is unavailable, the assistant falls back to local retrieval. Recommendations remain decision support and require qualified human review.
 

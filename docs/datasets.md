@@ -43,7 +43,8 @@ the *dataset version* that the API reports and that training runs log.
 
 ### Caveats that affect modelling
 
-- **Synthetic.** The data was generated to mirror a real milling machine; results do not
+- **Synthetic.** UCI describes the data as synthetic industrial predictive-maintenance
+  data. It does not identify a specific installed machine or OEM; results do not
   transfer to real equipment without validation on real data.
 - **No timestamps.** UCI tags the dataset "Time-Series", but the file has no time column. Rows are independent observations, so time-series models and
   remaining-useful-life estimation are not possible with AI4I (C-MAPSS is the candidate

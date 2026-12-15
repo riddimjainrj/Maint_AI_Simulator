@@ -18,10 +18,10 @@ async function api(path, options = {}) {
 
 function sensorMarkup(machine, key, sensor) {
   const value = Number(machine.parameters[key])
-  const high = value >= sensor.threshold
+  const high = sensor.threshold_direction === 'lte' ? value <= sensor.threshold : value >= sensor.threshold
   const fill = Math.min(100, (value / sensor.max) * 100)
   return `<div class="sensor-control ${high ? 'abnormal' : ''}" data-sensor-card="${key}">
-    <div class="sensor-kicker"><span>${escapeHtml(key.toUpperCase())}</span><span>MARKER ${sensor.threshold} ${escapeHtml(sensor.unit)}</span></div>
+    <div class="sensor-kicker"><span>${escapeHtml(key.toUpperCase())}</span><span>MARKER ${sensor.threshold_direction === 'lte' ? '≤' : '≥'} ${sensor.threshold} ${escapeHtml(sensor.unit)}</span></div>
     <label class="sensor-reading-row"><span>${escapeHtml(sensor.label)}</span><span class="sensor-number"><input data-sensor-input="${key}" aria-label="${escapeHtml(machine.asset_name)} ${escapeHtml(sensor.label)}" type="number" min="${sensor.min}" max="${sensor.max}" step="${sensor.step}" value="${fmt(value)}" /><small>${escapeHtml(sensor.unit)}</small></span></label>
     <input class="sensor-range" data-sensor-range="${key}" aria-label="Adjust ${escapeHtml(sensor.label)}" type="range" min="${sensor.min}" max="${sensor.max}" step="${sensor.step}" value="${value}" style="--fill:${fill}%" />
     <div class="sensor-scale"><span>${sensor.min}</span><span>${sensor.max} ${escapeHtml(sensor.unit)}</span></div>
@@ -31,15 +31,15 @@ function sensorMarkup(machine, key, sensor) {
 function renderMachine(machine) {
   const index = [...state.machines.keys()].indexOf(machine.asset_id)
   const badge = machine.running ? '<span class="run-badge running"><i></i> STREAMING</span>' : '<span class="run-badge"><i></i> STOPPED</span>'
-  const parameterOptions = Object.entries(state.sensors).map(([key, sensor]) => `<option value="${key}" ${machine.ramp_parameter === key ? 'selected' : ''}>Raise ${escapeHtml(sensor.label)}</option>`).join('')
+  const parameterOptions = Object.entries(machine.sensors).map(([key, sensor]) => `<option value="${key}" ${machine.ramp_parameter === key ? 'selected' : ''}>Ramp ${escapeHtml(sensor.label)}</option>`).join('')
   const locations = machine.locations.map((location) => `<option value="${escapeHtml(location)}" ${machine.location === location ? 'selected' : ''}>${escapeHtml(location)}</option>`).join('')
   return `<article class="machine-card" data-machine="${escapeHtml(machine.asset_id)}" data-index="${index}">
     <div class="machine-head"><div class="machine-name"><span class="machine-symbol">${index === 0 ? '↻' : '◉'}</span><span><p class="machine-tag">SIMULATED ASSET · ${escapeHtml(machine.tag)}</p><h3>${escapeHtml(machine.asset_name)}</h3><p class="machine-type">${escapeHtml(machine.equipment_type)}</p></span></div>${badge}</div>
     <div class="control-grid">
       <label class="control-field">Measurement point<select data-control="location">${locations}</select></label>
-      <label class="control-field">Ramp one parameter<select data-control="ramp"><option value="none" ${!machine.ramp_parameter ? 'selected' : ''}>Normal drift · no fault</option>${parameterOptions}</select></label>
+      <label class="control-field">Ramp toward fault<select data-control="ramp"><option value="none" ${!machine.ramp_parameter ? 'selected' : ''}>Normal drift · no fault</option>${parameterOptions}</select></label>
     </div>
-    <div class="sensor-grid">${Object.entries(state.sensors).map(([key, sensor]) => sensorMarkup(machine, key, sensor)).join('')}</div>
+    <div class="sensor-grid">${Object.entries(machine.sensors).map(([key, sensor]) => sensorMarkup(machine, key, sensor)).join('')}</div>
     <div class="machine-actions">${machine.running
       ? '<button class="stop-button" type="button" data-action="stop">■ Stop stream</button>'
       : '<button class="start-button" type="button" data-action="start">▶ Start live stream</button>'}
@@ -74,7 +74,7 @@ function updateMachineFromReading(reading) {
   machine.latest = reading
   machine.sent_count += 1
   machine.last_message = reading.abnormal
-    ? `Threshold marker crossed · ${reading.threshold_hits.map((hit) => `${hit.parameter} ${fmt(hit.value)} ≥ ${hit.threshold}`).join(', ')}`
+    ? `Threshold marker crossed · ${reading.threshold_hits.map((hit) => { const sensor = machine.sensors[hit.parameter]; return `${hit.parameter} ${fmt(hit.value)} ${sensor?.threshold_direction === 'lte' ? '≤' : '≥'} ${hit.threshold}` }).join(', ')}`
     : `Sample received · ${new Date(reading.timestamp).toLocaleTimeString()} · within configured markers.`
   const card = machineGrid.querySelector(`[data-machine="${CSS.escape(machine.asset_id)}"]`)
   if (!card) return
@@ -85,11 +85,12 @@ function updateMachineFromReading(reading) {
   for (const [key, value] of Object.entries(reading.parameters)) {
     const number = card.querySelector(`[data-sensor-input="${key}"]`)
     const range = card.querySelector(`[data-sensor-range="${key}"]`)
-    const config = state.sensors[key]
+    const config = machine.sensors[key]
+    if (!config || !number || !range) continue
     if (document.activeElement !== number) number.value = fmt(value)
     if (document.activeElement !== range) range.value = value
     range.style.setProperty('--fill', `${Math.min(100, value / config.max * 100)}%`)
-    card.querySelector(`[data-sensor-card="${key}"]`).classList.toggle('abnormal', value >= config.threshold)
+    card.querySelector(`[data-sensor-card="${key}"]`).classList.toggle('abnormal', config.threshold_direction === 'lte' ? value <= config.threshold : value >= config.threshold)
   }
   document.querySelector('#active-streams').textContent = `${[...state.machines.values()].filter((item) => item.running).length} / ${state.machines.size}`
 }
@@ -153,15 +154,49 @@ function setConnection(status) {
 function initializeChart() {
   const assetSelect = document.querySelector('#chart-asset')
   assetSelect.innerHTML = [...state.machines.values()].map((machine) => `<option value="${escapeHtml(machine.asset_id)}">${escapeHtml(machine.asset_name)}</option>`).join('')
-  document.querySelector('#chart-parameter').innerHTML = Object.entries(state.sensors).map(([key, sensor]) => `<option value="${key}">${escapeHtml(sensor.label)}</option>`).join('')
-  assetSelect.addEventListener('change', drawChart)
+  const updateParameters = () => {
+    const machine = state.machines.get(assetSelect.value)
+    const parameterSelect = document.querySelector('#chart-parameter')
+    const previous = parameterSelect.value
+    parameterSelect.innerHTML = Object.entries(machine?.sensors ?? {}).map(([key, sensor]) => `<option value="${key}">${escapeHtml(sensor.label)}</option>`).join('')
+    if (machine?.sensors[previous]) parameterSelect.value = previous
+    drawChart()
+  }
+  assetSelect.addEventListener('change', updateParameters)
   document.querySelector('#chart-parameter').addEventListener('change', drawChart)
   window.addEventListener('resize', drawChart)
+  updateParameters()
+}
+
+function linearForecast(values, steps = 6) {
+  if (values.length < 8) return []
+  const sample = values.slice(-24)
+  const meanX = (sample.length - 1) / 2
+  const meanY = sample.reduce((sum, value) => sum + value, 0) / sample.length
+  const numerator = sample.reduce((sum, value, index) => sum + (index - meanX) * (value - meanY), 0)
+  const denominator = sample.reduce((sum, _value, index) => sum + (index - meanX) ** 2, 0)
+  const slope = denominator ? numerator / denominator : 0
+  return Array.from({ length: steps }, (_, index) => meanY + slope * (sample.length + index - meanX))
+}
+
+function outlierIndexes(values) {
+  const result = []
+  for (let index = 6; index < values.length; index += 1) {
+    const baseline = values.slice(Math.max(0, index - 12), index).sort((a, b) => a - b)
+    const mid = Math.floor(baseline.length / 2)
+    const median = baseline.length % 2 ? baseline[mid] : (baseline[mid - 1] + baseline[mid]) / 2
+    const deviations = baseline.map((value) => Math.abs(value - median)).sort((a, b) => a - b)
+    const madMid = Math.floor(deviations.length / 2)
+    const mad = deviations.length % 2 ? deviations[madMid] : (deviations[madMid - 1] + deviations[madMid]) / 2
+    const scale = Math.max(mad * 1.4826, Math.abs(median) * 0.03, 0.1)
+    if (Math.abs(values[index] - median) > 3.5 * scale) result.push(index)
+  }
+  return result
 }
 
 function drawChart() {
   const canvas = document.querySelector('#trend-chart')
-  if (!canvas || !state.sensors[document.querySelector('#chart-parameter')?.value]) return
+  if (!canvas) return
   const ctx = canvas.getContext('2d')
   const rect = canvas.getBoundingClientRect()
   const ratio = window.devicePixelRatio || 1
@@ -171,14 +206,20 @@ function drawChart() {
   const width = rect.width, height = rect.height
   const key = document.querySelector('#chart-parameter').value
   const assetId = document.querySelector('#chart-asset').value
-  const sensor = state.sensors[key]
+  const machine = state.machines.get(assetId)
+  const sensor = machine?.sensors[key]
+  if (!sensor) return
   const rows = state.readings.filter((reading) => reading.asset_id === assetId && reading.parameters[key] !== undefined).slice(-70)
   const values = rows.map((reading) => Number(reading.parameters[key]))
-  const ceiling = Math.max(sensor.threshold * 1.25, ...values)
+  const forecast = linearForecast(values)
+  const anomalies = outlierIndexes(values)
+  const ceiling = Math.max(sensor.threshold * 1.25, ...values, ...forecast)
   const pad = { left: 32, right: 13, top: 18, bottom: 22 }
   const plotWidth = width - pad.left - pad.right
   const plotHeight = height - pad.top - pad.bottom
   const y = (value) => pad.top + plotHeight - (value / ceiling) * plotHeight
+  const totalPoints = values.length + forecast.length
+  const x = (index) => pad.left + (totalPoints > 1 ? index * plotWidth / (totalPoints - 1) : plotWidth / 2)
 
   ctx.clearRect(0, 0, width, height)
   ctx.font = '9px DM Sans, sans-serif'
@@ -191,17 +232,24 @@ function drawChart() {
   }
   const markerY = y(sensor.threshold)
   ctx.strokeStyle = '#d7a268'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(pad.left, markerY); ctx.lineTo(width - pad.right, markerY); ctx.stroke(); ctx.setLineDash([])
-  ctx.fillStyle = '#af793f'; ctx.textAlign = 'right'; ctx.fillText(`MARKER ${sensor.threshold} ${sensor.unit}`, width - pad.right, markerY - 8)
+  ctx.fillStyle = '#af793f'; ctx.textAlign = 'right'; ctx.fillText(`MARKER ${sensor.threshold_direction === 'lte' ? '≤' : '≥'} ${sensor.threshold} ${sensor.unit}`, width - pad.right, markerY - 8)
   if (values.length) {
-    const x = (index) => pad.left + (values.length > 1 ? index * plotWidth / (values.length - 1) : plotWidth / 2)
     ctx.beginPath(); values.forEach((value, index) => index ? ctx.lineTo(x(index), y(value)) : ctx.moveTo(x(index), y(value)))
     ctx.lineTo(x(values.length - 1), pad.top + plotHeight); ctx.lineTo(x(0), pad.top + plotHeight); ctx.closePath()
     const gradient = ctx.createLinearGradient(0, pad.top, 0, height - pad.bottom); gradient.addColorStop(0, 'rgba(38,139,95,.23)'); gradient.addColorStop(1, 'rgba(38,139,95,0)'); ctx.fillStyle = gradient; ctx.fill()
     ctx.beginPath(); values.forEach((value, index) => index ? ctx.lineTo(x(index), y(value)) : ctx.moveTo(x(index), y(value)))
     ctx.strokeStyle = '#188260'; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke()
     ctx.beginPath(); ctx.arc(x(values.length - 1), y(values.at(-1)), 3.5, 0, Math.PI * 2); ctx.fillStyle = '#188260'; ctx.fill()
+    anomalies.forEach((index) => { ctx.beginPath(); ctx.arc(x(index), y(values[index]), 4, 0, Math.PI * 2); ctx.fillStyle = '#d65f50'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke() })
+    if (forecast.length) {
+      ctx.beginPath(); ctx.moveTo(x(values.length - 1), y(values.at(-1))); forecast.forEach((value, index) => ctx.lineTo(x(values.length + index), y(value)))
+      const crossing = forecast.some((value) => sensor.threshold_direction === 'lte' ? value <= sensor.threshold : value >= sensor.threshold)
+      ctx.strokeStyle = crossing ? '#d65f50' : '#4277b7'; ctx.lineWidth = 2.2; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([])
+      forecast.forEach((value, index) => { if (sensor.threshold_direction === 'lte' ? value <= sensor.threshold : value >= sensor.threshold) { ctx.beginPath(); ctx.arc(x(values.length + index), y(value), 4, 0, Math.PI * 2); ctx.fillStyle = '#d65f50'; ctx.fill() } })
+    }
     document.querySelector('#chart-current').textContent = `${fmt(values.at(-1))} ${sensor.unit}`
-    document.querySelector('#chart-count').textContent = `${values.length} samples · latest ${new Date(rows.at(-1).timestamp).toLocaleTimeString()}`
+    const crossing = forecast.some((value) => sensor.threshold_direction === 'lte' ? value <= sensor.threshold : value >= sensor.threshold)
+    document.querySelector('#chart-count').textContent = `${values.length} observed · forecast ${forecast.length ? `+${forecast.length} samples${crossing ? ' · marker crossing' : ''}` : 'needs 8 samples'} · ${anomalies.length} anomalies`
   } else {
     document.querySelector('#chart-current').textContent = `— ${sensor.unit}`
     document.querySelector('#chart-count').textContent = 'Waiting for first sample'
@@ -217,7 +265,9 @@ machineGrid.addEventListener('input', (event) => {
   const number = card.querySelector(`[data-sensor-input="${key}"]`)
   number.value = fmt(value)
   target.style.setProperty('--fill', `${value / Number(target.max) * 100}%`)
-  card.querySelector(`[data-sensor-card="${key}"]`).classList.toggle('abnormal', value >= state.sensors[key].threshold)
+  const machine = state.machines.get(card.dataset.machine)
+  const sensor = machine.sensors[key]
+  card.querySelector(`[data-sensor-card="${key}"]`).classList.toggle('abnormal', sensor.threshold_direction === 'lte' ? value <= sensor.threshold : value >= sensor.threshold)
 })
 
 machineGrid.addEventListener('change', async (event) => {

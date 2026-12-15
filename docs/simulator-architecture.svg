@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="850" viewBox="0 0 1440 850" role="img" aria-labelledby="title desc">
   <title id="title">MaintAI Simulator system architecture</title>
-  <desc id="desc">Operator controls two independent simulated assets in a browser. A FastAPI service samples sensor values every two seconds, stores a bounded in-memory history, and publishes readings by REST and Server-Sent Events to downstream applications.</desc>
+  <desc id="desc">Operator controls three simulated assets in a browser, including an AI4I-shaped generic manufacturing process profile. A FastAPI service samples sensor values every two seconds, stores a bounded in-memory history, and publishes readings by REST and Server-Sent Events to downstream applications.</desc>
   <defs>
     <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#f8faf7"/><stop offset="1" stop-color="#eef4ef"/></linearGradient>
     <linearGradient id="green" x2="1" y2="1"><stop stop-color="#228560"/><stop offset="1" stop-color="#15533f"/></linearGradient>
@@ -12,7 +12,7 @@
   </defs>
   <rect width="1440" height="850" rx="24" fill="url(#bg)"/>
   <text x="64" y="70" class="title">MaintAI Signal Studio · System architecture</text>
-  <text x="64" y="100" class="sub">Standalone prototype data source · two assets · 2 second sampling · REST + SSE delivery</text>
+  <text x="64" y="100" class="sub">Standalone prototype data source · three profiles · 2 second sampling · REST + SSE delivery</text>
   <g filter="url(#shadow)">
     <rect x="65" y="180" width="285" height="185" rx="18" fill="#fff" stroke="#dce8de"/>
     <rect x="65" y="180" width="285" height="9" rx="5" fill="#d4a45c"/>

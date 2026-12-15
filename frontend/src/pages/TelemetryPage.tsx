@@ -136,7 +136,7 @@ export default function TelemetryPage() {
         </div>
       </div>
       <p className="text-xs text-slate-500">
-        Threshold markers flag readings for review. The current AI4I model uses different machine inputs and is not applied to this gearbox stream.
+        Rotating-equipment readings use configured threshold markers. The AI4I classifier and forecast reports apply only to the matching generic process profile.
       </p>
     </section>
   )

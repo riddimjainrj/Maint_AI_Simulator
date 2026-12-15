@@ -22,7 +22,7 @@ The RAG equipment assistant is POST /api/v1/assistant/chat. It retrieves relevan
 
 ## Data and EDA boundaries
 
-Data and EDA currently also contains analysis for the AI4I 2020 predictive-maintenance CSV. That dataset describes a different milling-machine use case and is separate from simulator telemetry. Do not use its features or labels as if they were pump or fan-gearbox training data. Simulator telemetry is stored continuously in PostgreSQL and can be analyzed from the persisted readings. The current ML training path uses validated tabular datasets; an equipment-specific failure-forecast model requires labelled historical readings and repair/failure outcomes for that equipment.
+Data and EDA contains analysis for the synthetic AI4I 2020 predictive-maintenance dataset. The source does not name a specific OEM machine; its process signals include air and process temperature, rotational speed, torque, and tool wear. MaintAI includes a separate AI4I-shaped process simulator profile so its classifier receives matching features. The pump and fan-gearbox profiles use different sensors and are not scored by that classifier. AI4I has no timestamps, so it trains failure classification; the profile's short time-series projection comes from the live simulated history and does not estimate validated remaining useful life.
 
 ## Relevant API routes
 

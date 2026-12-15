@@ -4,9 +4,9 @@ The raw CSV uses human-readable headers with units (``Air temperature [K]``). In
 MaintAI every column is renamed to a snake_case identifier so code never depends on
 bracket-and-space spelling.
 
-AI4I 2020 is **synthetic**: it was generated to mirror a real milling process, has one
-row per (independent) observation and **no timestamps**, so it cannot be used for time
-series or remaining-useful-life modelling.
+AI4I 2020 is **synthetic** industrial predictive-maintenance data. It does not specify a
+named machine or OEM, has one row per observation and **no timestamps**, so it cannot
+train a time-series or remaining-useful-life model.
 """
 
 from typing import Final

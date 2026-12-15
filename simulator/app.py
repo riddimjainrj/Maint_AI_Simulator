@@ -32,6 +32,14 @@ SENSORS = {
     "horizontal": {"label": "Horizontal vibration", "unit": "mm/s", "normal": 3.47, "min": 0.0, "max": 15.0, "step": 0.05, "threshold": 7.0, "drift": 0.20, "noise": 0.08},
     "temperature": {"label": "Bearing temperature", "unit": "°C", "normal": 51.53, "min": 20.0, "max": 120.0, "step": 0.1, "threshold": 80.0, "drift": 0.7, "noise": 0.25},
 }
+AI4I_SENSORS = {
+    "air_temperature_k": {"label": "Air temperature", "unit": "K", "normal": 298.1, "min": 290.0, "max": 315.0, "step": 0.1, "threshold": 303.0, "drift": 0.35, "noise": 0.08},
+    "process_temperature_k": {"label": "Process temperature", "unit": "K", "normal": 308.6, "min": 300.0, "max": 330.0, "step": 0.1, "threshold": 314.0, "drift": 0.4, "noise": 0.08},
+    "rotational_speed_rpm": {"label": "Rotational speed", "unit": "rpm", "normal": 1551.0, "min": 800.0, "max": 3000.0, "step": 1.0, "threshold": 1380.0, "drift": -12.0, "noise": 3.0, "threshold_direction": "lte"},
+    "torque_nm": {"label": "Torque", "unit": "Nm", "normal": 42.8, "min": 10.0, "max": 100.0, "step": 0.1, "threshold": 65.0, "drift": 0.6, "noise": 0.2},
+    "tool_wear_min": {"label": "Tool wear", "unit": "min", "normal": 15.0, "min": 0.0, "max": 250.0, "step": 1.0, "threshold": 200.0, "drift": 3.0, "noise": 0.5},
+}
+SENSOR_PROFILES = {"rotating_equipment": SENSORS, "ai4i_process": AI4I_SENSORS}
 
 EQUIPMENT = [
     {
@@ -52,14 +60,26 @@ EQUIPMENT = [
         "locations": ["P-201 Motor Drive-end DE", "P-201 Pump Non-drive-end NDE"],
         "offset": {"axial": 0.38, "vertical": -0.22, "horizontal": 0.2, "temperature": 1.6},
     },
+    {
+        "asset_id": "AI4I-PROCESS-001",
+        "asset_name": "AI4I Process Machine M-01",
+        "equipment_type": "Generic manufacturing process · AI4I profile",
+        "tag": "MILL-003",
+        "site": "MaintAI Simulation Lab",
+        "locations": ["M-01 spindle and process sensors"],
+        "offset": {},
+        "sensor_profile": "ai4i_process",
+        "product_type_code": 1,
+    },
 ]
 
 
 class MachineRuntime:
     def __init__(self, config: dict[str, object]):
         self.config = config
+        self.sensors = SENSOR_PROFILES.get(str(config.get("sensor_profile", "rotating_equipment")), SENSORS)
         offset = config["offset"]
-        self.default_values = {key: float(sensor["normal"]) + float(offset.get(key, 0.0)) for key, sensor in SENSORS.items()}
+        self.default_values = {key: float(sensor["normal"]) + float(offset.get(key, 0.0)) for key, sensor in self.sensors.items()}
         self.values = dict(self.default_values)
         self.location = config["locations"][0]
         self.ramp_parameter: str | None = None
@@ -73,7 +93,7 @@ class MachineUpdate(BaseModel):
     running: bool | None = None
     ramp_parameter: str | None = None
     location: str | None = None
-    parameters: dict[str, float] | None = Field(default=None, max_length=len(SENSORS))
+    parameters: dict[str, float] | None = Field(default=None, max_length=32)
 
     @field_validator("parameters")
     @classmethod
@@ -81,10 +101,8 @@ class MachineUpdate(BaseModel):
         if values is None:
             return values
         for key, value in values.items():
-            if key not in SENSORS:
-                raise ValueError(f"Unknown sensor {key!r}")
-            if not math.isfinite(value) or not SENSORS[key]["min"] <= value <= SENSORS[key]["max"]:
-                raise ValueError(f"{key} must be within its configured sensor range")
+            if not math.isfinite(value):
+                raise ValueError(f"{key} must be finite")
         return values
 
 
@@ -143,7 +161,8 @@ def _machine_payload(machine: MachineRuntime) -> dict[str, object]:
         **{key: value for key, value in machine.config.items() if key != "offset"},
         "parameters": dict(machine.values),
         "default_parameters": dict(machine.default_values),
-        "units": {key: sensor["unit"] for key, sensor in SENSORS.items()},
+        "units": {key: sensor["unit"] for key, sensor in machine.sensors.items()},
+        "sensors": machine.sensors,
         "running": machine.running,
         "ramp_parameter": machine.ramp_parameter,
         "location": machine.location,
@@ -153,11 +172,15 @@ def _machine_payload(machine: MachineRuntime) -> dict[str, object]:
 
 def _make_reading(machine: MachineRuntime) -> dict[str, object]:
     parameters = dict(machine.values)
-    hits = [
-        {"parameter": key, "value": value, "threshold": SENSORS[key]["threshold"], "unit": SENSORS[key]["unit"]}
-        for key, value in parameters.items()
-        if value >= SENSORS[key]["threshold"]
-    ]
+    if machine.config.get("sensor_profile") == "ai4i_process":
+        parameters["product_type_code"] = float(machine.config["product_type_code"])
+    hits = []
+    for key, sensor in machine.sensors.items():
+        value = parameters[key]
+        threshold = float(sensor["threshold"])
+        crossed = value <= threshold if sensor.get("threshold_direction") == "lte" else value >= threshold
+        if crossed:
+            hits.append({"parameter": key, "value": value, "threshold": threshold, "unit": sensor["unit"]})
     return {
         "asset_id": machine.config["asset_id"],
         "asset_name": machine.config["asset_name"],
@@ -167,7 +190,8 @@ def _make_reading(machine: MachineRuntime) -> dict[str, object]:
         "timestamp": datetime.now(UTC).isoformat(),
         "source": "simulation",
         "parameters": parameters,
-        "units": {key: sensor["unit"] for key, sensor in SENSORS.items()},
+        "units": {key: sensor["unit"] for key, sensor in machine.sensors.items()},
+        "model_profile": machine.config.get("sensor_profile", "rotating_equipment"),
         "abnormal": bool(hits),
         "threshold_hits": hits,
     }
@@ -203,7 +227,7 @@ async def _simulation_loop() -> None:
             async with state_lock:
                 if not machine.running:
                     continue
-                for key, sensor in SENSORS.items():
+                for key, sensor in machine.sensors.items():
                     drift = float(sensor["drift"]) if machine.ramp_parameter == key else 0.0
                     noise = (random.random() - 0.5) * float(sensor["noise"])
                     machine.values[key] = max(
@@ -257,7 +281,7 @@ def health() -> dict[str, str]:
 
 @app.get("/api/v1/sensors")
 def list_sensors() -> dict[str, object]:
-    return {"sensors": SENSORS, "sample_interval_seconds": SAMPLE_INTERVAL_SECONDS}
+    return {"sensors": SENSORS, "profiles": SENSOR_PROFILES, "sample_interval_seconds": SAMPLE_INTERVAL_SECONDS}
 
 
 @app.get("/api/v1/machines")
@@ -276,7 +300,7 @@ async def update_machine(asset_id: str, update: MachineUpdate) -> dict[str, obje
         if update.running is not None:
             machine.running = update.running
         if update.ramp_parameter is not None:
-            if update.ramp_parameter not in SENSORS and update.ramp_parameter != "none":
+            if update.ramp_parameter not in machine.sensors and update.ramp_parameter != "none":
                 raise HTTPException(status_code=422, detail="ramp_parameter must be a sensor name or 'none'")
             machine.ramp_parameter = None if update.ramp_parameter == "none" else update.ramp_parameter
         if update.location is not None:
@@ -284,6 +308,11 @@ async def update_machine(asset_id: str, update: MachineUpdate) -> dict[str, obje
                 raise HTTPException(status_code=422, detail="Measurement point is not configured for this asset")
             machine.location = update.location
         if update.parameters is not None:
+            for key, value in update.parameters.items():
+                if key not in machine.sensors:
+                    raise HTTPException(status_code=422, detail=f"Unknown sensor {key!r}")
+                if not machine.sensors[key]["min"] <= value <= machine.sensors[key]["max"]:
+                    raise HTTPException(status_code=422, detail=f"{key} is outside its configured range")
             machine.values.update(update.parameters)
         result = _machine_payload(machine)
     return result

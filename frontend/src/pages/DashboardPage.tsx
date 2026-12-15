@@ -8,17 +8,28 @@ const SIMULATOR_URL = import.meta.env.VITE_SIMULATOR_HOST
   : `${window.location.protocol}//${window.location.hostname}:${import.meta.env.VITE_SIMULATOR_PORT || '8091'}`
 
 type PageRoute = 'overview' | 'telemetry' | 'eda' | 'assistant'
-type SensorKey = 'axial' | 'vertical' | 'horizontal' | 'temperature'
+type SensorKey = 'axial' | 'vertical' | 'horizontal' | 'temperature' | 'air_temperature_k' | 'process_temperature_k' | 'rotational_speed_rpm' | 'torque_nm' | 'tool_wear_min'
+const HISTORY_POINTS = 36
+const FORECAST_STEPS = 6
 const ASSETS = [
   { id: 'C1-PROCESS-CT-FAN-3-GEARBOX', label: 'C1 Process CT Fan-3 · Gearbox' },
   { id: 'P201-COOLING-WATER-PUMP', label: 'Cooling Water Pump P-201' },
+  { id: 'AI4I-PROCESS-001', label: 'AI4I Generic Process Machine M-01' },
 ]
-const SIGNALS: Record<SensorKey, { label: string; unit: string; marker: number }> = {
+const SIGNALS: Record<SensorKey, { label: string; unit: string; marker: number; direction?: 'lte' | 'gte' }> = {
   axial: { label: 'Axial vibration', unit: 'mm/s', marker: 7 },
   vertical: { label: 'Vertical vibration', unit: 'mm/s', marker: 7 },
   horizontal: { label: 'Horizontal vibration', unit: 'mm/s', marker: 7 },
   temperature: { label: 'Temperature', unit: '°C', marker: 80 },
+  air_temperature_k: { label: 'Air temperature', unit: 'K', marker: 303 },
+  process_temperature_k: { label: 'Process temperature', unit: 'K', marker: 314 },
+  rotational_speed_rpm: { label: 'Rotational speed', unit: 'rpm', marker: 1380, direction: 'lte' },
+  torque_nm: { label: 'Torque', unit: 'Nm', marker: 65 },
+  tool_wear_min: { label: 'Tool wear', unit: 'min', marker: 200 },
 }
+const AI4I_ASSET = 'AI4I-PROCESS-001'
+const AI4I_SIGNALS: SensorKey[] = ['air_temperature_k', 'process_temperature_k', 'rotational_speed_rpm', 'torque_nm', 'tool_wear_min']
+const ROTATING_SIGNALS: SensorKey[] = ['axial', 'vertical', 'horizontal', 'temperature']
 
 function mergeReadings(...groups: TelemetryReading[][]): TelemetryReading[] {
   const unique = new Map<string, TelemetryReading>()
@@ -26,26 +37,63 @@ function mergeReadings(...groups: TelemetryReading[][]): TelemetryReading[] {
   return [...unique.values()].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)).slice(0, 300)
 }
 
+function forecastLinear(values: number[], steps: number): number[] {
+  if (values.length < 8) return []
+  const sample = values.slice(-24)
+  const meanX = (sample.length - 1) / 2
+  const meanY = sample.reduce((sum, value) => sum + value, 0) / sample.length
+  const numerator = sample.reduce((sum, value, index) => sum + (index - meanX) * (value - meanY), 0)
+  const denominator = sample.reduce((sum, _value, index) => sum + (index - meanX) ** 2, 0)
+  const slope = denominator ? numerator / denominator : 0
+  return Array.from({ length: steps }, (_, index) => meanY + slope * (sample.length + index - meanX))
+}
+
+function findOutliers(values: number[]): number[] {
+  const anomalies: number[] = []
+  for (let index = 6; index < values.length; index += 1) {
+    const baseline = values.slice(Math.max(0, index - 12), index).sort((a, b) => a - b)
+    const middle = Math.floor(baseline.length / 2)
+    const median = baseline.length % 2 ? baseline[middle] : (baseline[middle - 1] + baseline[middle]) / 2
+    const deviations = baseline.map((value) => Math.abs(value - median)).sort((a, b) => a - b)
+    const madMiddle = Math.floor(deviations.length / 2)
+    const mad = deviations.length % 2 ? deviations[madMiddle] : (deviations[madMiddle - 1] + deviations[madMiddle]) / 2
+    const scale = Math.max(mad * 1.4826, Math.abs(median) * 0.03, 0.1)
+    if (Math.abs(values[index] - median) > 3.5 * scale) anomalies.push(index)
+  }
+  return anomalies
+}
+
 function MiniTrend({ readings, assetId, location, sensor }: { readings: TelemetryReading[]; assetId: string; location: string; sensor: SensorKey }) {
   const config = SIGNALS[sensor]
-  const rows = readings.filter((reading) => reading.asset_id === assetId && reading.location === location && typeof reading.parameters[sensor] === 'number').slice(0, 36).reverse()
+  const rows = readings.filter((reading) => reading.asset_id === assetId && reading.location === location && typeof reading.parameters[sensor] === 'number').slice(0, HISTORY_POINTS).reverse()
   const values = rows.map((row) => row.parameters[sensor])
-  const max = Math.max(config.marker * 1.25, ...values)
+  const forecast = forecastLinear(values, FORECAST_STEPS)
+  const outliers = findOutliers(values)
+  const max = Math.max(config.marker * 1.25, ...values, ...forecast) || 1
   const y = (value: number) => 104 - (value / max) * 78
-  const points = values.map((value, index) => `${values.length > 1 ? 18 + index * (264 / (values.length - 1)) : 150},${y(value)}`).join(' ')
-  const firstX = values.length > 1 ? 18 : 150
-  const lastX = values.length > 1 ? 282 : 150
+  const totalPoints = values.length + forecast.length
+  const x = (index: number) => totalPoints > 1 ? 18 + index * (264 / (totalPoints - 1)) : 150
+  const points = values.map((value, index) => `${x(index)},${y(value)}`).join(' ')
+  const forecastPoints = forecast.map((value, index) => `${x(values.length - 1 + index)},${y(value)}`).join(' ')
+  const firstX = values.length > 1 ? x(0) : 150
+  const lastX = values.length > 1 ? x(values.length - 1) : 150
   const last = values.at(-1)
+  const forecastEnd = forecast.at(-1)
+  const forecastCrossing = forecast.some((value) => config.direction === 'lte' ? value <= config.marker : value >= config.marker)
   return <div className="trend-wrap">
-    <div className="trend-heading"><div><span className="trend-kicker">LIVE · {config.label.toUpperCase()}</span><strong>{last === undefined ? '—' : `${last.toFixed(2)} ${config.unit}`}</strong></div><span className="trend-window">LAST {rows.length} SAMPLES</span></div>
-    <svg viewBox="0 0 300 124" className="trend-chart" role="img" aria-label={`${config.label} live trend for ${location}`}>
-      <defs><linearGradient id="trendFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#31aa7d" stopOpacity=".27" /><stop offset="100%" stopColor="#31aa7d" stopOpacity="0" /></linearGradient></defs>
+    <div className="trend-heading"><div><span className="trend-kicker">LIVE · {config.label.toUpperCase()}</span><strong>{last === undefined ? '—' : `${last.toFixed(2)} ${config.unit}`}</strong></div><div className="forecast-heading"><span className="trend-window">{forecast.length ? `FORECAST +${forecast.length} SAMPLES` : 'FORECAST NEEDS 8 SAMPLES'}</span><strong>{forecastEnd === undefined ? '—' : `${forecastEnd.toFixed(2)} ${config.unit}`}</strong></div></div>
+    <svg viewBox="0 0 300 124" className="trend-chart" role="img" aria-label={`${config.label} live trend, forecast, and anomaly markers for ${location}`}>
+      <defs><linearGradient id={`trendFill-${sensor}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#31aa7d" stopOpacity=".27" /><stop offset="100%" stopColor="#31aa7d" stopOpacity="0" /></linearGradient></defs>
       {[26, 64, 102].map((y) => <line key={y} x1="18" x2="282" y1={y} y2={y} stroke="#e6ede8" strokeDasharray="3 5" />)}
       <line x1="18" x2="282" y1={y(config.marker)} y2={y(config.marker)} stroke="#efa15f" strokeDasharray="5 5" />
-      {values.length > 0 && <><polygon points={`${firstX},110 ${points} ${lastX},110`} fill="url(#trendFill)" /><polyline points={points} fill="none" stroke="#188967" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />{values.length === 1 && <circle cx="150" cy={y(values[0])} r="4" fill="#188967" />}</>}
-      <text x="282" y={Math.max(12, y(config.marker) - 4)} textAnchor="end" fill="#b76a28" fontSize="8">MARKER {config.marker}</text>
+      {values.length > 0 && <><polygon points={`${firstX},110 ${points} ${lastX},110`} fill={`url(#trendFill-${sensor})`} /><polyline points={points} fill="none" stroke="#188967" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />{values.length === 1 && <circle cx="150" cy={y(values[0])} r="4" fill="#188967" />}</>}
+      {forecast.length > 0 && <><line x1={x(values.length - 1)} x2={x(values.length - 1)} y1="20" y2="110" stroke="#bbc7c0" strokeDasharray="3 4" /><polyline points={`${x(values.length - 1)},${y(values.at(-1) ?? 0)} ${forecastPoints}`} fill="none" stroke={forecastCrossing ? '#d65f50' : '#4277b7'} strokeWidth="2.5" strokeDasharray="5 4" strokeLinecap="round" strokeLinejoin="round" />{forecast.map((value, index) => (config.direction === 'lte' ? value <= config.marker : value >= config.marker) && <circle key={`forecast-hit-${index}`} cx={x(values.length + index)} cy={y(value)} r="4" fill="#d65f50" stroke="white" strokeWidth="1.5" />)}</>}
+      {outliers.map((index) => <circle key={`outlier-${index}`} cx={x(index)} cy={y(values[index])} r="4" fill="#d65f50" stroke="white" strokeWidth="1.5"><title>Statistical anomaly: {values[index].toFixed(2)} {config.unit}</title></circle>)}
+      <text x="282" y={Math.max(12, y(config.marker) - 4)} textAnchor="end" fill="#b76a28" fontSize="8">MARKER {config.direction === 'lte' ? '≤' : '≥'} {config.marker}</text>
     </svg>
-    <div className="trend-axis"><span>Earlier</span><span>Now</span></div>
+    <div className="trend-axis"><span>Earlier</span><span>Now</span><span>+{FORECAST_STEPS}</span></div>
+    <div className="forecast-legend"><span><i className="legend-live" />Observed</span><span><i className="legend-forecast" />Linear forecast</span><span><i className="legend-anomaly" />Anomaly / marker crossing</span></div>
+    <p className={`forecast-note ${forecastCrossing ? 'forecast-note-alert' : ''}`}>{forecast.length === 0 ? 'Collect at least 8 readings to show a trend forecast.' : forecastCrossing ? `Forecast crosses the configured ${config.marker} ${config.unit} review marker within the next ${forecast.length} samples.` : `${outliers.length} statistical outlier${outliers.length === 1 ? '' : 's'} flagged · no forecast marker crossing in the next ${forecast.length} samples.`}</p>
   </div>
 }
 
@@ -94,6 +142,8 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageR
   const chartLatest = readings.find((reading) => reading.asset_id === selectedAsset && reading.location === chartLocation)
   const activeReports = reports.filter((report) => report.status === 'active')
   const currentAlert = activeReports[0]
+  const availableSignals = selectedAsset === AI4I_ASSET ? AI4I_SIGNALS : ROTATING_SIGNALS
+  const effectiveSignal = availableSignals.includes(selectedSignal) ? selectedSignal : availableSignals[0]
   return <section className="overview-grid">
     <div className="overview-main">
       <div className="equipment-hero">
@@ -114,9 +164,9 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageR
         <div className="chart-controls">
           <label>Equipment<select value={selectedAsset} onChange={(event) => { setSelectedAsset(event.target.value); setSelectedLocation('') }}>{ASSETS.map((asset) => <option key={asset.id} value={asset.id}>{asset.label}</option>)}</select></label>
           <label>Measurement point<select value={chartLocation} onChange={(event) => setSelectedLocation(event.target.value)}>{locations.length ? locations.map((location) => <option key={location} value={location}>{location}</option>) : <option value="">Waiting for readings</option>}</select></label>
-          <label>Parameter<select value={selectedSignal} onChange={(event) => setSelectedSignal(event.target.value as SensorKey)}>{Object.entries(SIGNALS).map(([key, signal]) => <option key={key} value={key}>{signal.label}</option>)}</select></label>
+          <label>Parameter<select value={effectiveSignal} onChange={(event) => setSelectedSignal(event.target.value as SensorKey)}>{availableSignals.map((key) => <option key={key} value={key}>{SIGNALS[key].label}</option>)}</select></label>
         </div>
-        {chartLocation ? <MiniTrend readings={readings} assetId={selectedAsset} location={chartLocation} sensor={selectedSignal} /> : <p className="empty-hint">Start either simulator stream to draw live values here.</p>}
+        {chartLocation ? <MiniTrend readings={readings} assetId={selectedAsset} location={chartLocation} sensor={effectiveSignal} /> : <p className="empty-hint">Start a simulator stream to draw live values here.</p>}
         {chartLatest && <p className="chart-stamp">Last sample · {new Date(chartLatest.timestamp).toLocaleTimeString()} · {chartLatest.source}</p>}
         <button type="button" className="text-link chart-view-link" onClick={() => onNavigate('telemetry')}>View readings <span>↗</span></button>
       </div>
@@ -126,9 +176,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageR
 
     <aside className="overview-rail">
       <div className="overview-card readings-card"><div className="section-title-row"><div><p className="section-overline">LATEST SNAPSHOT</p><h3>Sensor readings</h3></div><span className={`live-beacon ${latest ? 'beacon-live' : ''}`} title={latest ? 'Readings received' : 'Waiting for readings'} /></div>
-        {latest ? <div className="sensor-list">{[
-          ['Axial vibration', latest.parameters.axial, 'mm/s'], ['Vertical vibration', latest.parameters.vertical, 'mm/s'], ['Horizontal vibration', latest.parameters.horizontal, 'mm/s'], ['Temperature', latest.parameters.temperature, '°C'],
-        ].map(([label, value, unit]) => <div key={String(label)} className="sensor-line"><span>{label}</span><strong className={Number(value) >= (String(unit) === '°C' ? 80 : 7) ? 'sensor-high' : ''}>{typeof value === 'number' ? value.toFixed(2) : '—'} <small>{unit}</small></strong></div>)}</div> : <div className="rail-empty"><span>◌</span><p>No readings yet</p><small>Start your first simulation stream.</small></div>}
+        {latest ? <div className="sensor-list">{Object.entries(latest.parameters).filter(([key]) => key in SIGNALS).map(([key, value]) => { const signal = SIGNALS[key as SensorKey]; const high = signal.direction === 'lte' ? value <= signal.marker : value >= signal.marker; return <div key={key} className="sensor-line"><span>{signal.label}</span><strong className={high ? 'sensor-high' : ''}>{value.toFixed(2)} <small>{latest.units[key] ?? signal.unit}</small></strong></div> })}</div> : <div className="rail-empty"><span>◌</span><p>No readings yet</p><small>Start your first simulation stream.</small></div>}
         <button type="button" className="rail-button" onClick={() => onNavigate('telemetry')}>Open live readings <span>→</span></button>
       </div>
 

@@ -72,4 +72,10 @@ with the model version, MLflow run id and dataset version, and can be fetched wi
 `GET /api/v1/predictions/{id}`. `GET /api/v1/predictions/models` lists the versions.
 Serving reads only the exported files; MLflow is not needed at runtime.
 
+## Render image model
+
+The backend Docker build runs `python -m app.ml.training.bootstrap_render`. That bootstrap downloads the canonical UCI AI4I CSV, checks its published SHA-256, trains the same feature contract's Random Forest baseline, chooses its alert threshold on a stratified validation split, and writes `models/machine_failure/v1/` into the container image. This makes `/api/v1/predictions` and AI4I-profile stream scoring available after deployment without committing a dataset or model binary. The bootstrap is intentionally smaller than the MLflow experiment pipeline above; use the full training command for model comparisons and experiment tracking.
+
+Live forecast reports require an AI4I-shaped stream containing the five numeric AI4I features plus `product_type_code` (`0` = L, `1` = M, `2` = H). The simulator publishes that profile as `AI4I-PROCESS-001`. Its live history is linearly projected six samples ahead and each projected point is scored by the AI4I classifier; the documented AI4I failure conditions and a rolling MAD outlier check are also evaluated. The AI4I CSV itself has no timestamps, so it trains failure classification but does not train the time-series forecaster or a calibrated remaining-life model.
+
 Results of the first run on the real dataset: [docs/model-results.md](../../../docs/model-results.md).
